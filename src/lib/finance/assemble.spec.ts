@@ -1144,6 +1144,14 @@ it('counts settled benefit purchases with equal realized income and reverses ref
 		[-5, 'income']
 	]);
 	expect(model.txns.every((t) => t.account_id === null && t.balanceAmount === null)).toBe(true);
+	const withoutIncome = assemble({
+		...input,
+		benefit_plans: [{ id: 'plan', currency: 'USD', income_category_id: null }]
+	});
+	expect(withoutIncome.txns.map((t) => [t.amount, t.categoryKind])).toEqual([
+		[-25, 'spending'],
+		[5, 'spending']
+	]);
 });
 
 it('projects supported catalog transaction context without provider raw data', () => {

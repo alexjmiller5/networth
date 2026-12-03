@@ -329,8 +329,9 @@ export function assemble(t: EstateTables): Estate {
 			}
 			txns.push(txn);
 			txnByKey.set(key, txn);
-			if (benefit) {
-				const income = categories.find((c) => c.id === plan!.income_category_id);
+			const incomeCategoryId = plan?.income_category_id;
+			if (incomeCategoryId != null) {
+				const income = categories.find((c) => c.id === incomeCategoryId);
 				if (!income || income.kind !== 'income') throw new Error('Invalid benefit income category');
 				txns.push({
 					...txn,
