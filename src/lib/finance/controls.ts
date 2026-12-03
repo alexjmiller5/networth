@@ -28,6 +28,7 @@ import { addDays, clampRange, getPresetRange, PRESET_LABELS, type PresetLabel } 
 import {
 	categoryTree,
 	drillKey,
+	isCategoryId,
 	levelKeys,
 	lineage,
 	ownerOf,
@@ -91,6 +92,7 @@ export interface Controls {
 	/** Open category in the category drill-down ('' = top level): a catalog id,
 	 * checked against the live tree when the view is built. */
 	categoryNode: string;
+	excludedCategoryId?: string;
 }
 const record = (v: unknown): Record<string, unknown> =>
 	v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -209,7 +211,10 @@ export function readControls(
 		flows,
 		cumulativeChoice: typeof saved.cumulativeChoice === 'boolean' ? saved.cumulativeChoice : null,
 		hidden,
-		categoryNode: typeof saved.categoryNode === 'string' ? saved.categoryNode : ''
+		categoryNode: typeof saved.categoryNode === 'string' ? saved.categoryNode : '',
+		excludedCategoryId: isCategoryId(saved.excludedCategoryId)
+			? saved.excludedCategoryId
+			: undefined
 	};
 }
 
@@ -339,16 +344,33 @@ export function buildView(
 	const { groupBy, bucket, dateStart: start, dateEnd: end } = state;
 	const mode = state.flows.length === 1 ? state.flows[0] : 'signed';
 	const isFlow = state.measure === 'activity' || groupBy === 'category' || groupBy === 'trip';
+	const tree = categoryTree(categories);
+	const excludedId = isFlow && mode === 'spending' ? state.excludedCategoryId : undefined;
+	const excludedRoot = excludedId ? tree.byId.get(excludedId) : undefined;
+	const excludedCategory = excludedRoot?.kind === 'spending' ? excludedRoot : undefined;
+	const categoryExclusionUnavailable = !!excludedId && !excludedCategory;
+	const excludedCategoryIds = new Set(
+		excludedCategory
+			? categories
+					.filter((c) => lineage(tree, c.id).some((ancestor) => ancestor.id === excludedId))
+					.map((c) => c.id)
+			: []
+	);
 	// Filter owned pieces after splitting, never remove raw ledger balance effects.
 	if (isFlow)
 		txns = flowPieces(txns)
-			.filter((t) => matchesTransaction(t, state.txnFilter))
+			.filter(
+				(t) =>
+					!categoryExclusionUnavailable &&
+					(!excludedCategory ||
+						!excludedCategoryIds.has(tree.byName.get(t.category ?? '')?.id ?? '')) &&
+					matchesTransaction(t, state.txnFilter)
+			)
 			.map((t) => ({ ...t, principal: undefined }));
 
 	const cumulative = state.presentation === 'overview' || (state.cumulativeChoice ?? !isFlow);
 	const accountOf = new Map(accounts.map((a) => [a.id, a]));
 	// Grouped by category, rows roll up to the open node's children (top level: roots).
-	const tree = categoryTree(categories);
 	// Only categories whose kind the selected flow can carry are listed or opened.
 	const kinds = new Set<CategoryKind>(
 		mode === 'signed' ? ['spending', 'income', 'unknown'] : [mode, 'unknown']
@@ -356,6 +378,7 @@ export function buildView(
 	const node =
 		groupBy === 'category' &&
 		tree.children.has(state.categoryNode) &&
+		!excludedCategoryIds.has(state.categoryNode) &&
 		carries(tree, state.categoryNode, kinds)
 			? state.categoryNode
 			: '';
@@ -417,7 +440,10 @@ export function buildView(
 					).filter((k) => {
 						// A parent's own key holds only its own rows, so only its own kind counts.
 						const c = tree.byName.get(ownerOf(k))!;
-						return k === c.name ? carries(tree, c.id, kinds) : kinds.has(c.kind);
+						return (
+							!excludedCategoryIds.has(c.id) &&
+							(k === c.name ? carries(tree, c.id, kinds) : kinds.has(c.kind))
+						);
 					})
 				: [
 						...new Set(
@@ -433,7 +459,7 @@ export function buildView(
 	}
 	const keys = [
 		...new Set([
-			...registry,
+			...(categoryExclusionUnavailable ? [] : registry),
 			...base.series
 				.map((s) => s.key)
 				.filter((k) => !registry.includes(k))
@@ -524,7 +550,9 @@ export function buildView(
 				? 'Balance change with carried NAV'
 				: 'Verified balance change'
 		: mode === 'spending'
-			? 'Spending'
+			? excludedCategory
+				? `Spending excluding ${excludedCategory.name}`
+				: 'Spending'
 			: mode === 'income'
 				? 'Income'
 				: 'Net flow';
@@ -595,6 +623,8 @@ export function buildView(
 				})
 			: [];
 	return {
+		categoryExclusionUnavailable,
+		excludedCategory,
 		tripReviews,
 		staleTripAssignments,
 		average,

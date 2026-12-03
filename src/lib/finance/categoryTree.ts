@@ -6,6 +6,10 @@ import type { Category } from './types';
 /** Suffix of the key that holds a parent's own rows inside its breakdown. */
 export const OWN = ' (other)';
 
+export function isCategoryId(value: unknown): value is string {
+	return typeof value === 'string' && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+}
+
 export interface CategoryTree {
 	byId: Map<string, Category>;
 	byName: Map<string, Category>;

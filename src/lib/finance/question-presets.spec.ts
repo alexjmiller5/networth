@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import { readControls, measureOf, buildView } from './controls';
+import { formatMoney } from './display';
 import { applyQuestionPreset, parseQuestionPreset, questionIsActive } from './question-presets';
 
 const row = {
@@ -115,4 +116,125 @@ it('shows only categorized spending still awaiting review in an unreviewed spend
 		})
 	});
 	expect(wrongMeasure).toBeNull();
+});
+
+const nonRentFilters = {
+	measure: 'spending',
+	groupBy: 'category',
+	activePreset: '',
+	dateStart: '2026-01-10',
+	dateEnd: '2026-02-10',
+	bucket: 'month',
+	options: { excludeCategoryId: 'housing-lease' }
+};
+
+const savedQuestion = (filters: Record<string, unknown>) =>
+	parseQuestionPreset({ ...row, filters: JSON.stringify(filters) });
+
+it('accepts only the supported v1 spending exclusion option', () => {
+	expect(savedQuestion(nonRentFilters)?.options).toEqual(nonRentFilters.options);
+	for (const options of [
+		null,
+		[],
+		{},
+		{ excludeCategoryId: 'Housing Lease' },
+		{ excludeCategoryId: '' },
+		{ excludeCategoryId: 'housing-lease', hideAmounts: false }
+	]) {
+		expect(savedQuestion({ ...nonRentFilters, options })).toBeNull();
+	}
+	expect(savedQuestion({ ...nonRentFilters, measure: 'income' })).toBeNull();
+});
+
+it('uses the same owned non-rent amounts for the chart, Overview and headline', () => {
+	const preset = savedQuestion(nonRentFilters)!;
+	const controls = readControls(undefined, '2026-01-01', '2026-03-31');
+	controls.hideAmounts = true;
+	const applied = applyQuestionPreset(preset, controls);
+	expect(applied.hideAmounts).toBe(true);
+	expect(questionIsActive(preset, applied)).toBe(true);
+	expect(questionIsActive(preset, { ...applied, bucket: 'week' })).toBe(false);
+	expect(questionIsActive(preset, { ...applied, excludedCategoryId: undefined })).toBe(false);
+	expect(questionIsActive(preset, { ...applied, presentation: 'overview' })).toBe(true);
+
+	const spend = { kind: 'spending' as const, sort: 1, icon: 'tabler:coin' };
+	const categories = [
+		{ ...spend, id: 'housing-lease', name: 'Lease' },
+		{ ...spend, id: 'sublet', name: 'Sublet', parentId: 'housing-lease' },
+		{ ...spend, id: 'short-sublet', name: 'Short sublet', parentId: 'sublet' },
+		{ ...spend, id: 'food', name: 'Food' },
+		{ ...spend, id: 'transport', name: 'Transport' }
+	];
+	const account = { id: 'account', bank: 'Example', name: 'Checking', type: 'checking' as const };
+	const txn = { account_id: account.id, date: '2026-01-09', categoryKind: 'spending' as const };
+	const txns = [
+		{
+			...txn,
+			amount: -190,
+			shares: [
+				{ ...txn, amount: -100, date: '2026-01-10', category: 'Short sublet' },
+				{ ...txn, amount: -40, date: '2026-01-10', category: 'Food' },
+				{ ...txn, amount: -30, date: '2026-02-10', category: 'Transport' },
+				{ ...txn, amount: -20, date: '2026-02-11', category: 'Food' }
+			]
+		},
+		{ ...txn, date: '2026-01-31', amount: 5, category: 'Food' },
+		{ ...txn, date: '2026-02-01', amount: 25, category: 'Lease' },
+		{ ...txn, date: '2026-02-02', amount: -5, category: 'Transport', principal: -2 },
+		{ ...txn, date: '2026-02-03', amount: -75, category: 'Sublet' },
+		{ ...txn, date: '2026-02-04', amount: -10, category: 'Food', excluded: true },
+		{ ...txn, date: '2026-02-05', amount: -9 }
+	];
+	const chart = buildView(txns, [account], categories, applied);
+	const overview = buildView(txns, [account], categories, { ...applied, presentation: 'overview' });
+	expect(chart.data.series).toEqual([
+		{ key: 'Food', data: [35, 0] },
+		{ key: 'Transport', data: [0, 33] }
+	]);
+	expect(chart.keys).toEqual(['Food', 'Transport']);
+	expect(chart.uncategorized).toBe(1);
+	expect(overview.summary).toEqual([
+		{ key: 'Food', value: 35 },
+		{ key: 'Transport', value: 33 }
+	]);
+	expect(chart.total).toBe(68);
+	expect(chart.title).toBe('Spending excluding Lease');
+	expect(formatMoney(chart.total, applied.hideAmounts)).toBe('Hidden');
+	expect(
+		readControls({ getItem: () => JSON.stringify(applied) }, '2026-01-01', '2026-03-31')
+			.excludedCategoryId
+	).toBe('housing-lease');
+	expect(overview.total).toBe(68);
+
+	const filtered = {
+		...applied,
+		dateStart: '2026-02-01',
+		txnFilter: { field: 'category', operator: 'equals', value: 'Transport' } as const
+	};
+	expect(questionIsActive(preset, filtered)).toBe(false);
+	expect(buildView(txns, [account], categories, filtered).total).toBe(33);
+	expect(
+		buildView(txns, [account], categories, {
+			...applied,
+			hidden: { ...applied.hidden, category: ['Transport'] }
+		}).total
+	).toBe(35);
+	expect(
+		buildView(txns, [account], categories, { ...applied, accountStatuses: ['closed'] }).total
+	).toBe(0);
+
+	const missing = buildView(txns, [account], categories.slice(1), applied);
+	expect(missing.categoryExclusionUnavailable).toBe(true);
+	expect(missing.data.series).toEqual([]);
+	expect(missing.summary).toEqual([]);
+	expect(
+		buildView(txns, [account], categories.slice(1), { ...applied, presentation: 'overview' })
+			.categoryExclusionUnavailable
+	).toBe(true);
+
+	const standard = savedQuestion({ ...nonRentFilters, options: undefined })!;
+	const replacement = applyQuestionPreset(standard, applied);
+	expect(replacement.excludedCategoryId).toBeUndefined();
+	expect(questionIsActive(standard, replacement)).toBe(true);
+	expect(buildView(txns, [account], categories, replacement).total).toBe(218);
 });

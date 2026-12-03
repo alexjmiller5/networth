@@ -443,7 +443,8 @@
 					? 'Sum of the visible categorized amounts in this date range, using your shares and excluding internal transfers.'
 					: 'Sum of the visible verified transaction ledgers and refundable deposits. Credit-card debt subtracts from the subtotal.'}
 			>
-				{!view.isFlow && !view.summary.some((row) => row.value !== null)
+				{view.categoryExclusionUnavailable ||
+				(!view.isFlow && !view.summary.some((row) => row.value !== null))
 					? 'Unavailable'
 					: money(view.total)}
 			</div>
@@ -797,6 +798,17 @@
 		</DropdownMenu.Root>
 	</div>
 
+	{#if view.excludedCategory || view.categoryExclusionUnavailable}
+		<Button
+			variant="outline"
+			size="sm"
+			class="min-h-9"
+			onclick={() => (controls.excludedCategoryId = undefined)}
+		>
+			Clear category exclusion
+		</Button>
+	{/if}
+
 	<RangeSlider
 		min={minDate}
 		max={maxDate}
@@ -832,7 +844,11 @@
 			{/each}
 		</nav>
 	{/if}
-	{#if controls.presentation === 'overview'}
+	{#if view.categoryExclusionUnavailable}
+		<p class="text-sm text-muted-foreground" role="status">
+			The excluded category is unavailable in the spending catalog.
+		</p>
+	{:else if controls.presentation === 'overview'}
 		<section
 			aria-label={view.title}
 			class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"

@@ -97,7 +97,12 @@ protects the site and every API route.
 - The Question picker reads versioned saved views from Soma's
   `networth_presets` through `/api/questions` and `readEstate`. It applies
   a supported measure, grouping, time bucket and date rule to the main graph.
-  A spending question may filter for a missing transaction review timestamp.
+  A spending question may filter for a missing transaction review timestamp or
+  exclude a catalog category subtree with v1 `options.excludeCategoryId`.
+  The exclusion is applied to owned flow pieces before chart, Overview and
+  headline totals. A missing spending category makes the filtered view
+  unavailable. The category ID is runtime data, and the active exclusion
+  remains visible and removable after manual edits.
   Unsupported filter keys, invalid dates and incompatible measure/group
   combinations are skipped. Account and series selections start from the
   whole estate for each question. Amount concealment stays device-local.

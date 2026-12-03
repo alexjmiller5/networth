@@ -8,6 +8,7 @@ import {
 	type Controls,
 	type Measure
 } from './controls';
+import { isCategoryId } from './categoryTree';
 import { isDate, PRESET_LABELS, type PresetLabel } from './presets';
 
 const measures: Measure[] = ['balances', 'net', 'spending', 'income'];
@@ -19,7 +20,8 @@ const filterKeys = [
 	'bucket',
 	'dateStart',
 	'dateEnd',
-	'review'
+	'review',
+	'options'
 ];
 
 export type QuestionPreset = {
@@ -33,6 +35,7 @@ export type QuestionPreset = {
 	dateStart?: string;
 	dateEnd?: string;
 	review?: 'unreviewed';
+	options?: { excludeCategoryId: string };
 };
 
 export function parseQuestionPreset(row: Record<string, unknown>): QuestionPreset | null {
@@ -53,6 +56,7 @@ export function parseQuestionPreset(row: Record<string, unknown>): QuestionPrese
 	}
 	if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
 	const f = value as QuestionPreset;
+	const options = f.options;
 	if (
 		Object.keys(value).some((key) => !filterKeys.includes(key)) ||
 		!measures.includes(f.measure) ||
@@ -61,6 +65,16 @@ export function parseQuestionPreset(row: Record<string, unknown>): QuestionPrese
 		(f.review !== undefined && (f.review !== 'unreviewed' || f.measure !== 'spending')) ||
 		(f.measure === 'balances' && (f.groupBy === 'trip' || f.groupBy === 'category')) ||
 		(f.activePreset !== '' && !PRESET_LABELS.includes(f.activePreset))
+	)
+		return null;
+	if (
+		options !== undefined &&
+		(f.measure !== 'spending' ||
+			!options ||
+			typeof options !== 'object' ||
+			Array.isArray(options) ||
+			Object.keys(options).length !== 1 ||
+			!isCategoryId(options.excludeCategoryId))
 	)
 		return null;
 	if (
@@ -91,6 +105,7 @@ export function applyQuestionPreset(preset: QuestionPreset, controls: Controls):
 		assetClassFilter: [...ASSET_CLASSES],
 		balanceSources: [...BALANCE_SOURCES],
 		categoryNode: '',
+		excludedCategoryId: preset.options?.excludeCategoryId,
 		hidden: { ...controls.hidden, [preset.groupBy]: [] },
 		txnFilter:
 			preset.review === 'unreviewed'
@@ -112,6 +127,7 @@ export function questionIsActive(preset: QuestionPreset, controls: Controls): bo
 		controls.assetClassFilter.length === ASSET_CLASSES.length &&
 		controls.balanceSources.length === BALANCE_SOURCES.length &&
 		!controls.categoryNode &&
+		controls.excludedCategoryId === preset.options?.excludeCategoryId &&
 		!controls.hidden[preset.groupBy]?.length &&
 		!controls.txnFilter.value &&
 		(preset.review === 'unreviewed'
