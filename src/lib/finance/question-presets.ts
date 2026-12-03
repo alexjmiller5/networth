@@ -1,0 +1,106 @@
+import {
+	ACCOUNT_STATUSES,
+	ASSET_CLASSES,
+	BALANCE_SOURCES,
+	GROUPS,
+	measureOf,
+	setMeasure,
+	type Controls,
+	type Measure
+} from './controls';
+import { isDate, PRESET_LABELS, type PresetLabel } from './presets';
+
+const measures: Measure[] = ['balances', 'net', 'spending', 'income'];
+const buckets: Controls['bucket'][] = ['day', 'week', 'month', 'year'];
+const filterKeys = ['measure', 'groupBy', 'activePreset', 'bucket', 'dateStart', 'dateEnd'];
+
+export type QuestionPreset = {
+	id: string;
+	name: string;
+	description: string;
+	measure: Measure;
+	groupBy: Controls['groupBy'];
+	activePreset: PresetLabel | '';
+	bucket: Controls['bucket'];
+	dateStart?: string;
+	dateEnd?: string;
+};
+
+export function parseQuestionPreset(row: Record<string, unknown>): QuestionPreset | null {
+	if (
+		row.deleted_at != null ||
+		row.schema_version !== 1 ||
+		typeof row.id !== 'string' ||
+		typeof row.name !== 'string' ||
+		!row.name.trim() ||
+		typeof row.filters !== 'string'
+	)
+		return null;
+	let value: unknown;
+	try {
+		value = JSON.parse(row.filters);
+	} catch {
+		return null;
+	}
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
+	const f = value as QuestionPreset;
+	if (
+		Object.keys(value).some((key) => !filterKeys.includes(key)) ||
+		!measures.includes(f.measure) ||
+		!GROUPS.includes(f.groupBy) ||
+		!buckets.includes(f.bucket) ||
+		(f.measure === 'balances' && (f.groupBy === 'trip' || f.groupBy === 'category')) ||
+		(f.activePreset !== '' && !PRESET_LABELS.includes(f.activePreset))
+	)
+		return null;
+	if (
+		f.activePreset === '' &&
+		(!isDate(f.dateStart) || !isDate(f.dateEnd) || f.dateStart > f.dateEnd)
+	)
+		return null;
+	if (f.activePreset !== '' && (f.dateStart !== undefined || f.dateEnd !== undefined)) return null;
+	return {
+		...f,
+		id: row.id,
+		name: row.name.trim(),
+		description: typeof row.description === 'string' ? row.description : ''
+	};
+}
+
+export function applyQuestionPreset(preset: QuestionPreset, controls: Controls): Controls {
+	return {
+		...controls,
+		...setMeasure(preset, preset.measure),
+		groupBy: preset.groupBy,
+		activePreset: preset.activePreset,
+		dateStart: preset.dateStart ?? controls.dateStart,
+		dateEnd: preset.dateEnd ?? controls.dateEnd,
+		bucket: preset.bucket,
+		cumulativeChoice: null,
+		accountStatuses: [...ACCOUNT_STATUSES],
+		assetClassFilter: [...ASSET_CLASSES],
+		balanceSources: [...BALANCE_SOURCES],
+		categoryNode: '',
+		hidden: { ...controls.hidden, [preset.groupBy]: [] },
+		txnFilter: { field: 'name', operator: 'contains', value: '' }
+	};
+}
+
+export function questionIsActive(preset: QuestionPreset, controls: Controls): boolean {
+	return (
+		measureOf(controls) === preset.measure &&
+		controls.groupBy === preset.groupBy &&
+		controls.activePreset === preset.activePreset &&
+		(preset.activePreset !== '' ||
+			(controls.dateStart === preset.dateStart && controls.dateEnd === preset.dateEnd)) &&
+		controls.bucket === preset.bucket &&
+		controls.cumulativeChoice === null &&
+		controls.accountStatuses.length === ACCOUNT_STATUSES.length &&
+		controls.assetClassFilter.length === ASSET_CLASSES.length &&
+		controls.balanceSources.length === BALANCE_SOURCES.length &&
+		!controls.categoryNode &&
+		!controls.hidden[preset.groupBy]?.length &&
+		!controls.txnFilter.value &&
+		!['present', 'missing'].includes(controls.txnFilter.operator)
+	);
+}

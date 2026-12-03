@@ -88,6 +88,11 @@
 	import { accountGroup, type Bucket } from '$lib/finance/series';
 	import type { Account, AssetClass, GroupBy, AccountCoverage } from '$lib/finance/types';
 	import type { Estate } from '$lib/finance/assemble';
+	import {
+		applyQuestionPreset,
+		questionIsActive,
+		type QuestionPreset
+	} from '$lib/finance/question-presets';
 
 	let { data }: { data: Estate & { savedAt: string | null } } = $props();
 	// Noncash assets chart like balance-only accounts; snapshots saved before them have none.
@@ -188,6 +193,27 @@
 		/* Browsing still works with storage disabled. */
 	}
 	let controls = $state(untrack(() => readControls(storage, minDate, maxDate)));
+	let questions = $state<QuestionPreset[]>([]);
+	let selectedQuestion = $state('');
+	let questionError = $state(false);
+	const activeQuestion = $derived(
+		questions.find((q) => q.id === selectedQuestion && questionIsActive(q, controls))
+	);
+	async function loadQuestions() {
+		questionError = false;
+		try {
+			const response = await fetch('/api/questions', {
+				cache: 'no-store',
+				signal: AbortSignal.timeout(20_000)
+			});
+			if (!response.ok) throw new Error('Saved questions unavailable');
+			const result: QuestionPreset[] = await response.json();
+			if (!Array.isArray(result)) throw new Error('Invalid question list');
+			questions = result;
+		} catch {
+			questionError = true;
+		}
+	}
 	const range = $derived(
 		controls.activePreset
 			? getPresetRange(controls.activePreset, minDate, maxDate)
@@ -391,6 +417,7 @@
 		writeControls(storage, viewState);
 	});
 	onMount(() => {
+		void loadQuestions();
 		void loadMarkers().catch(() => {
 			markersError = 'Markers are unavailable. Financial data is still shown.';
 		});
@@ -479,6 +506,38 @@
 		</div>
 	</div>
 	{#if refreshError}<p class="text-sm text-destructive" role="alert">{refreshError}</p>{/if}
+
+	{#if questions.length}
+		<div class="flex flex-wrap items-center gap-2">
+			<Select.Root
+				type="single"
+				value={activeQuestion?.id ?? ''}
+				onValueChange={(id) => {
+					const question = questions.find((q) => q.id === id);
+					if (!question) return;
+					controls = applyQuestionPreset(question, controls);
+					selectedQuestion = question.id;
+				}}
+			>
+				<Select.Trigger class="min-h-9" aria-label="Saved question">
+					{activeQuestion?.name ?? (selectedQuestion ? 'Custom' : 'Choose a question')}
+				</Select.Trigger>
+				<Select.Content>
+					{#each questions as question (question.id)}
+						<Select.Item value={question.id} label={question.name}>{question.name}</Select.Item>
+					{/each}
+				</Select.Content>
+			</Select.Root>
+			{#if activeQuestion?.description}
+				<p class="text-sm text-muted-foreground">{activeQuestion.description}</p>
+			{/if}
+		</div>
+	{:else if questionError}
+		<p class="text-xs text-muted-foreground">
+			Saved questions are unavailable.
+			<button class="underline" onclick={loadQuestions}>Retry</button>
+		</p>
+	{/if}
 
 	<div class="flex flex-wrap items-center gap-2" role="group" aria-label="Chart controls">
 		<Select.Root

@@ -94,6 +94,14 @@ protects the site and every API route.
   unavailable balance stays distinct from zero, while a flow series with no
   categorized activity in range is a dimmed $0. Filtering must not change an
   entity's palette slot.
+- The Question picker reads versioned saved views from Soma's
+  `networth_presets` through `/api/questions` and `readEstate`. It applies
+  a supported measure, grouping, time bucket and date rule to the main graph.
+  Unsupported filter keys, invalid dates and incompatible measure/group
+  combinations are skipped. Account and series selections start from the
+  whole estate for each question. Amount concealment stays device-local.
+  Editing the question's filters shows Custom. Definitions live in Soma
+  and can be edited through its supported operator interface.
 - Measure is one choice (`measureOf`/`setMeasure`): Balances, Net flow (spending
   and income together, never an implicit switch to balance changes), Spending or
   Income. Balances cannot group by category: choosing Balances regroups by
