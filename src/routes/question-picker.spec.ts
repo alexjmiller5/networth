@@ -26,6 +26,7 @@ describe('saved question explanations', () => {
 		);
 		expect(help).toContain('aria-labelledby="saved-question-help-title"');
 		expect(help).toContain('id="saved-question-help-title"');
+		expect(help).toMatch(/<Popover.Content\b[^>]*\brole="dialog"/);
 		expect(help).toMatch(/<Popover.Close>[\s\S]*?\{\.\.\.props\}/);
 		expect(help).not.toMatch(
 			/\b(?:bind:|on\w+\s*=|(?:controls|selectedQuestion|applyQuestionPreset|writeControls|localStorage)\b)/
@@ -37,7 +38,7 @@ describe('saved question explanations', () => {
 	it('allows the description panel to fit and scroll in a compact viewport', () => {
 		expect(questionPicker).toContain('max-w-[calc(100vw-1rem)]');
 		expect(questionPicker).toContain('max-h-(--bits-popover-content-available-height)');
-		expect(questionPicker).toContain('overflow-y-auto');
+		expect(help).toMatch(/<dl\b[^>]*\btabindex="0"[^>]*\boverflow-y-auto/);
 		expect(questionPicker).toContain('wrap-anywhere');
 	});
 });

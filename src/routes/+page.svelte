@@ -540,6 +540,7 @@
 					{/snippet}
 				</Popover.Trigger>
 				<Popover.Content
+					role="dialog"
 					aria-labelledby="saved-question-help-title"
 					class="max-h-(--bits-popover-content-available-height) w-80 max-w-[calc(100vw-1rem)] p-3"
 				>
@@ -551,7 +552,11 @@
 							{/snippet}
 						</Popover.Close>
 					</div>
-					<dl class="min-h-0 space-y-3 overflow-y-auto wrap-anywhere">
+					<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard access to the scroll area) -->
+					<dl
+						tabindex="0"
+						class="focus-visible:outline-ring min-h-0 space-y-3 overflow-y-auto wrap-anywhere"
+					>
 						{#each questions as question (question.id)}
 							<div>
 								<dt class="font-medium">{question.name}</dt>
