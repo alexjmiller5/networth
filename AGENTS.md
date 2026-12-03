@@ -108,6 +108,9 @@ protects the site and every API route.
   whole estate for each question. Amount concealment stays device-local.
   Editing the question's filters shows Custom. Definitions live in Soma
   and can be edited through its supported operator interface.
+  The information button beside the picker shows each runtime description
+  before selection. Opening or closing this popover leaves the graph, picker
+  selection and device preferences untouched.
 - Measure is one choice (`measureOf`/`setMeasure`): Balances, Net flow (spending
   and income together, never an implicit switch to balance changes), Spending or
   Income. Balances cannot group by category: choosing Balances regroups by

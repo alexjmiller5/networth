@@ -20,6 +20,7 @@ const row = {
 it('applies a stored question to the current financial controls', () => {
 	const preset = parseQuestionPreset(row);
 	expect(preset?.name).toBe(row.name);
+	expect(preset?.description).toBe(row.description);
 	const controls = readControls(undefined, '2025-01-01', '2025-06-30');
 	controls.hideAmounts = true;
 	controls.balanceSources = ['rewards'];

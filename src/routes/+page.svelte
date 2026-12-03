@@ -23,6 +23,7 @@
 	import BalanceChart from '$lib/components/BalanceChart.svelte';
 	import RangeSlider from '$lib/components/RangeSlider.svelte';
 	import * as Select from '$lib/components/ui/select';
+	import * as Popover from '$lib/components/ui/popover';
 	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
 	import { Button } from '$lib/components/ui/button';
 	import { Input } from '$lib/components/ui/input';
@@ -42,6 +43,7 @@
 	import IconSum from '@tabler/icons-svelte/icons/sum';
 	import IconRefresh from '@tabler/icons-svelte/icons/refresh';
 	import IconHelp from '@tabler/icons-svelte/icons/help';
+	import IconInfoCircle from '@tabler/icons-svelte/icons/info-circle';
 	import IconBuildingBank from '@tabler/icons-svelte/icons/building-bank';
 	import IconWallet from '@tabler/icons-svelte/icons/wallet';
 	import IconCash from '@tabler/icons-svelte/icons/cash';
@@ -529,9 +531,38 @@
 					{/each}
 				</Select.Content>
 			</Select.Root>
-			{#if activeQuestion?.description}
-				<p class="text-sm text-muted-foreground">{activeQuestion.description}</p>
-			{/if}
+			<Popover.Root>
+				<Popover.Trigger>
+					{#snippet child({ props })}
+						<Button {...props} variant="outline" size="icon-lg" aria-label="About saved questions">
+							<IconInfoCircle aria-hidden="true" />
+						</Button>
+					{/snippet}
+				</Popover.Trigger>
+				<Popover.Content
+					aria-labelledby="saved-question-help-title"
+					class="max-h-(--bits-popover-content-available-height) w-80 max-w-[calc(100vw-1rem)] p-3"
+				>
+					<div class="flex items-center justify-between gap-2">
+						<h2 id="saved-question-help-title" class="font-medium">About saved questions</h2>
+						<Popover.Close>
+							{#snippet child({ props })}
+								<Button {...props} variant="ghost" size="sm">Close</Button>
+							{/snippet}
+						</Popover.Close>
+					</div>
+					<dl class="min-h-0 space-y-3 overflow-y-auto wrap-anywhere">
+						{#each questions as question (question.id)}
+							<div>
+								<dt class="font-medium">{question.name}</dt>
+								<dd class="text-muted-foreground">
+									{question.description.trim() || 'No description provided.'}
+								</dd>
+							</div>
+						{/each}
+					</dl>
+				</Popover.Content>
+			</Popover.Root>
 		</div>
 	{:else if questionError}
 		<p class="text-xs text-muted-foreground">
