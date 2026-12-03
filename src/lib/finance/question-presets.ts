@@ -12,7 +12,15 @@ import { isDate, PRESET_LABELS, type PresetLabel } from './presets';
 
 const measures: Measure[] = ['balances', 'net', 'spending', 'income'];
 const buckets: Controls['bucket'][] = ['day', 'week', 'month', 'year'];
-const filterKeys = ['measure', 'groupBy', 'activePreset', 'bucket', 'dateStart', 'dateEnd'];
+const filterKeys = [
+	'measure',
+	'groupBy',
+	'activePreset',
+	'bucket',
+	'dateStart',
+	'dateEnd',
+	'review'
+];
 
 export type QuestionPreset = {
 	id: string;
@@ -24,6 +32,7 @@ export type QuestionPreset = {
 	bucket: Controls['bucket'];
 	dateStart?: string;
 	dateEnd?: string;
+	review?: 'unreviewed';
 };
 
 export function parseQuestionPreset(row: Record<string, unknown>): QuestionPreset | null {
@@ -49,6 +58,7 @@ export function parseQuestionPreset(row: Record<string, unknown>): QuestionPrese
 		!measures.includes(f.measure) ||
 		!GROUPS.includes(f.groupBy) ||
 		!buckets.includes(f.bucket) ||
+		(f.review !== undefined && (f.review !== 'unreviewed' || f.measure !== 'spending')) ||
 		(f.measure === 'balances' && (f.groupBy === 'trip' || f.groupBy === 'category')) ||
 		(f.activePreset !== '' && !PRESET_LABELS.includes(f.activePreset))
 	)
@@ -82,7 +92,10 @@ export function applyQuestionPreset(preset: QuestionPreset, controls: Controls):
 		balanceSources: [...BALANCE_SOURCES],
 		categoryNode: '',
 		hidden: { ...controls.hidden, [preset.groupBy]: [] },
-		txnFilter: { field: 'name', operator: 'contains', value: '' }
+		txnFilter:
+			preset.review === 'unreviewed'
+				? { field: 'reviewed_at', operator: 'missing', value: '' }
+				: { field: 'name', operator: 'contains', value: '' }
 	};
 }
 
@@ -101,6 +114,8 @@ export function questionIsActive(preset: QuestionPreset, controls: Controls): bo
 		!controls.categoryNode &&
 		!controls.hidden[preset.groupBy]?.length &&
 		!controls.txnFilter.value &&
-		!['present', 'missing'].includes(controls.txnFilter.operator)
+		(preset.review === 'unreviewed'
+			? controls.txnFilter.field === 'reviewed_at' && controls.txnFilter.operator === 'missing'
+			: !['present', 'missing'].includes(controls.txnFilter.operator))
 	);
 }
