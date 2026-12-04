@@ -744,13 +744,26 @@
 					<DropdownMenu.CheckboxItem
 						checked={controls.assetClassFilter.includes(asset)}
 						closeOnSelect={false}
+						aria-label={asset === 'investments' ? CLASS_LABELS[asset] : undefined}
+						aria-describedby={asset === 'investments' ? 'investments-description' : undefined}
+						textValue={CLASS_LABELS[asset]}
 						onCheckedChange={() =>
 							(controls.assetClassFilter = toggleChoice(
 								controls.assetClassFilter,
 								asset,
 								ASSET_CLASSES
-							))}>{CLASS_LABELS[asset]}</DropdownMenu.CheckboxItem
+							))}
 					>
+						<span>
+							{CLASS_LABELS[asset]}
+							{#if asset === 'investments'}
+								<span id="investments-description" class="block text-xs text-muted-foreground">
+									Brokerage, IRA, and 401(k) accounts. Balances use available market values. Missing
+									values appear as gaps.
+								</span>
+							{/if}
+						</span>
+					</DropdownMenu.CheckboxItem>
 				{/each}
 				<DropdownMenu.Separator />
 				<DropdownMenu.Label>Source</DropdownMenu.Label>
@@ -806,10 +819,15 @@
 					<Input bind:value={search} aria-label="Search series" placeholder="Search series" />
 				</div>
 				{#each filterKeys as key (key)}
+					{@const label = labelFor(key)}
+					{@const friendPaid = key === FRIEND_PAID && groupBy !== 'category' && groupBy !== 'trip'}
 					<DropdownMenu.CheckboxItem
 						checked={!excluded.includes(key)}
 						disabled={!view.applicable.includes(key)}
 						closeOnSelect={false}
+						aria-label={friendPaid ? label : undefined}
+						aria-describedby={friendPaid ? 'friend-paid-description' : undefined}
+						textValue={label}
 						onCheckedChange={() => toggleSeries(key)}
 					>
 						{#if iconFor(key)}<span
@@ -820,7 +838,15 @@
 								size={16}
 								class="mr-1.5"
 							/>{/if}
-						{labelFor(key)}
+						<span>
+							{label}
+							{#if friendPaid}
+								<span id="friend-paid-description" class="block text-xs text-muted-foreground">
+									Your share of an expense someone else paid, with no linked account transaction.
+									Points-paid and Benefit-paid spending have their own series.
+								</span>
+							{/if}
+						</span>
 					</DropdownMenu.CheckboxItem>
 				{/each}
 				{#if excluded.length > 0}
