@@ -21,6 +21,7 @@
 	import { readDashboard } from '$lib/offline';
 	import Seo from '$lib/components/seo.svelte';
 	import BalanceChart from '$lib/components/BalanceChart.svelte';
+	import BenefitDetails from '$lib/components/BenefitDetails.svelte';
 	import RangeSlider from '$lib/components/RangeSlider.svelte';
 	import * as Select from '$lib/components/ui/select';
 	import * as Popover from '$lib/components/ui/popover';
@@ -100,6 +101,7 @@
 	// Noncash assets chart like balance-only accounts; snapshots saved before them have none.
 	const assets = $derived(data.assets ?? []);
 	const accounts = $derived([...data.accounts, ...assets]);
+	let benefitsRequested = $state(false);
 	let tripData = $state<TripData>();
 	let tripRequested = $state(false);
 	let tripLoading = $state(false);
@@ -1008,6 +1010,21 @@
 	{#if !view.applicable.length}<p class="text-sm text-muted-foreground" role="status">
 			No matching data in this date range.
 		</p>{/if}
+
+	<details
+		id="benefits-details"
+		class="rounded-lg border px-3"
+		ontoggle={(event) => {
+			if (event.currentTarget.open) benefitsRequested = true;
+		}}
+	>
+		<summary class="min-h-9 cursor-pointer py-2 text-sm font-medium">Benefits</summary>
+		{#if benefitsRequested}
+			<div class="pb-3">
+				<BenefitDetails hideAmounts={controls.hideAmounts} />
+			</div>
+		{/if}
+	</details>
 
 	{#if groupBy === 'trip'}
 		<p class="text-xs text-muted-foreground" role="status">

@@ -136,8 +136,10 @@ protects the site and every API route.
   A closed investment with independently verified zero cash and flat positions
   may show current zero in Overview at/after that checkpoint. Its historical
   market values remain unavailable; never backfill the chart with zeroes.
-- `/benefits` reads provider-native plans and observations separately from cash
-  and net worth. Keep metrics independent and nullable; suppressed vested amounts
+- The Benefits disclosure below the graph loads on first open. It shares the
+  `/benefits` view and authenticated loader, and uses the chart’s amount concealment.
+  Provider-native plans and observations stay separate from cash and net worth.
+  Keep metrics independent and nullable; suppressed vested amounts
   stay null. Group by plan/year, order source date before capture time, and never
   publish raw evidence references. Reuse device-local amount concealment, including
   eligibility prose, without resetting other controls. See `docs/benefits.md`.

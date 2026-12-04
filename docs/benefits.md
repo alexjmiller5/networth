@@ -35,9 +35,10 @@ Reload fetches saved source observations, not a new provider collection. A faile
 reload preserves the previous view. Cached reads show the cache save timestamp,
 which is distinct from provider and capture dates.
 
-The dashboard links to `/benefits`, which includes a return link. Navigation keeps
-the saved dashboard filters and shared privacy preference. `/api/finance` is
-unchanged. Deployment and authenticated live verification are separate steps.
+Open Benefits below the dashboard graph to load the same plans and observations
+in place. The disclosure uses the current dashboard privacy setting. The top
+Benefits link opens `/benefits`, which includes a return link and shares the device
+privacy preference. The same authenticated reader serves both views.
 
 Validation uses synthetic fixtures only: model/API unit tests and
 `scripts/test-benefits.mjs <owned-CDP-page-websocket> <local-dev-base-URL>`.
