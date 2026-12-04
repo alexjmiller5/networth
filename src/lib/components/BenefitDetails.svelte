@@ -5,7 +5,18 @@
 	import IconEyeOff from '@tabler/icons-svelte/icons/eye-off';
 	import IconRefresh from '@tabler/icons-svelte/icons/refresh';
 	import { loadBenefits, type BenefitDetailsData } from '$lib/finance/benefits-data';
-	import { BENEFIT_METRICS, benefitMoney, type BenefitObservation } from '$lib/finance/benefits';
+	import {
+		BENEFIT_METRICS,
+		benefitMoney,
+		type BenefitObservation,
+		type BenefitPlan
+	} from '$lib/finance/benefits';
+	const kindLabels = {
+		fsa: 'Flexible spending',
+		retiree_health: 'Conditional retiree health',
+		lsa: 'Lifestyle spending account',
+		commuter: 'Commuter benefits'
+	} satisfies Record<BenefitPlan['kind'], string>;
 	let {
 		data,
 		hideAmounts,
@@ -116,7 +127,7 @@
 						<p class="text-xs font-medium text-muted-foreground">{plan.provider}</p>
 						<h2 class="mt-1 text-lg font-semibold">{plan.name}</h2>
 						<p class="mt-1 text-xs text-muted-foreground">
-							{plan.kind === 'fsa' ? 'Flexible spending' : 'Conditional retiree health'} · {plan.currency}{#if plan.native_plan_id}
+							{kindLabels[plan.kind]} · {plan.currency}{#if plan.native_plan_id}
 								· Plan {plan.native_plan_id}{/if}
 						</p>
 					</div>

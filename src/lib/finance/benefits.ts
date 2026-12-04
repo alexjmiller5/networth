@@ -12,6 +12,7 @@ export const BENEFIT_METRICS = {
 	vested_balance: 'Vested balance'
 } as const;
 type Metric = keyof typeof BENEFIT_METRICS;
+const BENEFIT_KINDS = ['fsa', 'retiree_health', 'lsa', 'commuter'] as const;
 export type BenefitObservation = Record<Metric, number | null> & {
 	id: string;
 	plan_year: number | null;
@@ -26,7 +27,7 @@ export interface BenefitPlan {
 	provider: string;
 	native_plan_id: string | null;
 	name: string;
-	kind: 'fsa' | 'retiree_health' | 'lsa';
+	kind: (typeof BENEFIT_KINDS)[number];
 	currency: string;
 	status: 'active' | 'inactive' | 'unknown';
 	years: { year: number | null; observations: BenefitObservation[] }[];
@@ -80,7 +81,7 @@ export function assembleBenefits(planRows: Row[], snapshotRows: Row[]): Benefits
 			provider: text(row.provider),
 			native_plan_id: optionalText(row.native_plan_id),
 			name: text(row.name),
-			kind: oneOf(row.kind, ['fsa', 'retiree_health', 'lsa']),
+			kind: oneOf(row.kind, BENEFIT_KINDS),
 			currency: currency(row.currency),
 			status: oneOf(row.status, ['active', 'inactive', 'unknown']),
 			years: []

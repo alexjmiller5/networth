@@ -76,6 +76,27 @@ it('reads only fixed tables and columns with the existing server credential and 
 		'hub_at'
 	]);
 });
+it('serves all four catalog plan kinds through the authenticated reader', async () => {
+	const kinds = ['fsa', 'lsa', 'retiree_health', 'commuter'];
+	const hub = fakeHub({
+		benefit_plans: kinds.map((kind) => ({ ...plan, id: kind, kind })),
+		benefit_snapshots: kinds.map((kind) => ({ ...snapshot, id: kind, plan_id: kind }))
+	});
+	const response = await GET(event(hub.fetch));
+	const result: Benefits = await response.json();
+	expect(response.status).toBe(200);
+	expect(result.plans.map(({ kind }) => kind).sort()).toEqual([...kinds].sort());
+	expect(result.plans.every((p) => p.years[0].observations[0].available_benefit === 0)).toBe(true);
+});
+
+it('fails closed when a plan has an unknown kind', async () => {
+	const hub = fakeHub({
+		benefit_plans: [{ ...plan, kind: 'cash' }],
+		benefit_snapshots: [snapshot]
+	});
+	await expect(GET(event(hub.fetch))).rejects.toMatchObject({ status: 502 });
+});
+
 it('reads every page before assembling', async () => {
 	const hub = fakeHub(
 		{

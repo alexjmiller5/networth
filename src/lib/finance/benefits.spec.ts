@@ -56,6 +56,17 @@ describe('native benefit read model', () => {
 			/source_record_ref|private-evidence|transactions|netWorth/
 		);
 	});
+	it('accepts each catalog plan kind and retains its reported observations', () => {
+		const kinds = ['fsa', 'lsa', 'retiree_health', 'commuter'];
+		const result = assembleBenefits(
+			kinds.map((kind) => plan({ id: kind, kind })),
+			kinds.map((kind) => observation({ id: kind, plan_id: kind, available_benefit: 0 }))
+		);
+		expect(result.plans.map(({ kind }) => kind).sort()).toEqual([...kinds].sort());
+		expect(result.plans.every((p) => p.years[0].observations[0].available_benefit === 0)).toBe(
+			true
+		);
+	});
 	it('groups plan years and orders source date before capture time, with undated sources last', () => {
 		const model = assembleBenefits(
 			[plan()],
