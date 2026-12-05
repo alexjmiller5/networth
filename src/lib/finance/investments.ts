@@ -203,7 +203,9 @@ export function assembleInvestments(
 		const kind = oneOf(row.native_id_kind, ['plan_fund_code', 'provider_security_id', 'ticker']);
 		const account = optional(row.provider_account_id),
 			plan = optional(row.provider_plan_id);
-		if ((!account && !plan) || (kind === 'plan_fund_code' && !plan)) fail();
+		// Plan fund codes without provider IDs use the registered account checked below.
+		const accountScopedFund = kind === 'plan_fund_code' && account === null && plan === null;
+		if (!accountScopedFund && ((!account && !plan) || (kind === 'plan_fund_code' && !plan))) fail();
 		instant(row.identity_observed_at);
 		instruments.set(id, {
 			id,

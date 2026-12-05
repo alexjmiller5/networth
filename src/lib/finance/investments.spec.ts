@@ -65,6 +65,63 @@ it('reproduces the pinned Unicode/null identity vector without normalizing sourc
 	);
 	await expect(investmentIdentity(['a', 'p', null, 'x', 'ticker', '\ud800'])).rejects.toThrow();
 });
+it('preserves canonical account-scoped fund identities and their independent observations', async () => {
+	const first = await investmentIdentity([
+		'account',
+		'provider',
+		null,
+		null,
+		'plan_fund_code',
+		'001'
+	]);
+	const second = await investmentIdentity([
+		'second-account',
+		'provider',
+		null,
+		null,
+		'plan_fund_code',
+		'001'
+	]);
+	expect(first).toBe('ii_8f908caf2a8277800115ddd08fcba91423e35ad1d9199dbe123102a8e57ea59e');
+	expect(second).toBe('ii_599ea4ceb20974def89580118b3c951508d838e29a816386d5ddbf486331d754');
+	const result = run(
+		[
+			observation({ id: 'first-nav', instrument_id: first }),
+			observation({ id: 'second-nav', instrument_id: second, exact_amount: '23.4' })
+		],
+		true,
+		[
+			instrument({ id: first, provider_plan_id: null }),
+			instrument({ id: second, account_id: 'second-account', provider_plan_id: null })
+		]
+	);
+	expect(result.instruments).toHaveLength(2);
+	for (const [id, account_id, observationId, exact_amount] of [
+		[first, 'account', 'first-nav', '12.5'],
+		[second, 'second-account', 'second-nav', '23.4']
+	]) {
+		expect(result.instruments.find((fund) => fund.id === id)).toMatchObject({
+			account_id,
+			observations: [{ id: observationId, instrument_id: id }],
+			groups: [{ status: 'available', selected: { id: observationId, exact_amount } }]
+		});
+	}
+});
+
+it.each([
+	{ native_id_kind: 'ticker' },
+	{ native_id_kind: 'provider_security_id' },
+	{ account_id: '' },
+	{ account_id: null },
+	{ provider_account_id: '' },
+	{ provider_account_id: 'account-only-provider-scope' },
+	{ provider_plan_id: '' }
+])('rejects invalid scope for a fund or unscoped instrument: %j', (patch) => {
+	expect(() => run([], true, [instrument({ provider_plan_id: null, ...patch })])).toThrow(
+		'Invalid investment data'
+	);
+});
+
 it('uses source chronology, not capture chronology', () => {
 	const rows = [
 		observation(),

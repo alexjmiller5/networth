@@ -49,6 +49,35 @@ it('uses fixed projections and server auth, strips evidence and never computes a
 		expect(init.headers).toMatchObject({ Authorization: 'Bearer synthetic-token' });
 	for (const pull of hub.pulls()) expect(pull.columns).not.toContain('raw');
 });
+it('returns account-scoped plan fund observations without provider IDs', async () => {
+	const hub = fakeHub({
+		investment_instruments: [{ ...instrument, provider_account_id: null, provider_plan_id: null }],
+		investment_observations: [observation]
+	});
+	const response = await GET(event(hub.fetch));
+	expect(response.status).toBe(200);
+	expect(await response.json()).toMatchObject({
+		instruments: [
+			{
+				id: 'instrument',
+				account_id: 'account',
+				observations: [{ id: 'observation', instrument_id: 'instrument' }],
+				groups: [{ status: 'available', selected: { id: 'observation', exact_amount: '12.5' } }]
+			}
+		]
+	});
+});
+
+it('rejects an unscoped ticker through the endpoint', async () => {
+	const hub = fakeHub({
+		investment_instruments: [
+			{ ...instrument, native_id_kind: 'ticker', provider_account_id: null, provider_plan_id: null }
+		],
+		investment_observations: [observation]
+	});
+	await expect(GET(event(hub.fetch))).rejects.toMatchObject({ status: 502 });
+});
+
 it('does not claim complete correction membership from multiple independent pages', async () => {
 	const hub = fakeHub(
 		{
