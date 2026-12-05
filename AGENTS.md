@@ -174,7 +174,9 @@ protects the site and every API route.
   free tier: 50 requests/hour, 1,000/day, 500 symbols/month, internal personal use
   only) is a Worker secret; `ALPHA_VANTAGE_API_KEY` is optional and unprovisioned.
   Details in `docs/price-history.md`.
-- `/investments` displays native instrument observations with exact decimal text.
+- The first-open Investments disclosure shares the read-only observations view
+  and authenticated loader with `/investments`, which hosts the price source editor.
+  Both views display native instrument observations with exact decimal text.
   Source dates, timestamps, currencies, and price clocks remain separate groups.
   Validate complete correction membership before selecting heads; forks, cycles,
   duplicate IDs, missing predecessors and cross-group edges suppress selection.

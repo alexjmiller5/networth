@@ -22,6 +22,7 @@
 	import Seo from '$lib/components/seo.svelte';
 	import BalanceChart from '$lib/components/BalanceChart.svelte';
 	import BenefitDetails from '$lib/components/BenefitDetails.svelte';
+	import InvestmentDetails from '$lib/components/InvestmentDetails.svelte';
 	import RangeSlider from '$lib/components/RangeSlider.svelte';
 	import * as Select from '$lib/components/ui/select';
 	import * as Popover from '$lib/components/ui/popover';
@@ -102,6 +103,7 @@
 	const assets = $derived(data.assets ?? []);
 	const accounts = $derived([...data.accounts, ...assets]);
 	let benefitsRequested = $state(false);
+	let investmentsRequested = $state(false);
 	let tripData = $state<TripData>();
 	let tripRequested = $state(false);
 	let tripLoading = $state(false);
@@ -1022,6 +1024,20 @@
 		{#if benefitsRequested}
 			<div class="pb-3">
 				<BenefitDetails hideAmounts={controls.hideAmounts} />
+			</div>
+		{/if}
+	</details>
+	<details
+		id="investments-details"
+		class="rounded-lg border px-3"
+		ontoggle={(event) => {
+			if (event.currentTarget.open) investmentsRequested = true;
+		}}
+	>
+		<summary class="min-h-9 cursor-pointer py-2 text-sm font-medium">Investments</summary>
+		{#if investmentsRequested}
+			<div class="pb-3">
+				<InvestmentDetails hideAmounts={controls.hideAmounts} />
 			</div>
 		{/if}
 	</details>
