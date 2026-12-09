@@ -11,7 +11,6 @@
 	} from '$lib/finance/trips';
 	import IconFlag from '@tabler/icons-svelte/icons/flag';
 	import MarkersDialog from '$lib/components/MarkersDialog.svelte';
-	import FinanceRunCard from '$lib/components/FinanceRunCard.svelte';
 	import TransactionFilter from '$lib/components/TransactionFilter.svelte';
 	import { visibleMarkers, type Marker, type MarkerInput } from '$lib/finance/markers';
 	import { formatMoney, formatUnits, formatCoverage, valuationLabel } from '$lib/finance/display';
@@ -1128,7 +1127,6 @@
 			? ' Deposits come from evidenced principal events.'
 			: ''}
 	</p>
-	<FinanceRunCard accounts={data.accounts} />
 	{#if markersError}<p class="text-sm text-destructive" role="alert">
 			{markersError}
 			<button
