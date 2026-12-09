@@ -68,3 +68,13 @@ estimates; frozen redemption valuations stay as published.
 
 Unknown stays an explicit diagnostic everywhere. Evidence locators and credentials
 remain server-side. Amount concealment masks every amount and chart scale.
+
+The main dashboard's **Statement reward return** disclosure reuses the posted
+statement-period rates for selected card accounts. It counts only whole USD
+purchase windows inside the selected dates, excludes overlapping or unusable
+windows, and divides their combined earnings by their combined net purchases.
+Native units use the existing owner-entered dollar value and are labeled
+estimated. The display identifies the number of matched statements and cards.
+Printed earnings can include welcome awards. This statement view uses full
+card charges, including rent and fronted amounts, so chart-only category,
+trip and transaction filters do not narrow the calculation.

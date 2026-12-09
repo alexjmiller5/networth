@@ -22,6 +22,7 @@
 	import BalanceChart from '$lib/components/BalanceChart.svelte';
 	import BenefitDetails from '$lib/components/BenefitDetails.svelte';
 	import InvestmentDetails from '$lib/components/InvestmentDetails.svelte';
+	import StatementReturn from '$lib/components/StatementReturn.svelte';
 	import RangeSlider from '$lib/components/RangeSlider.svelte';
 	import * as Select from '$lib/components/ui/select';
 	import * as Popover from '$lib/components/ui/popover';
@@ -103,6 +104,7 @@
 	const accounts = $derived([...data.accounts, ...assets]);
 	let benefitsRequested = $state(false);
 	let investmentsRequested = $state(false);
+	let statementReturnRequested = $state(false);
 	let tripData = $state<TripData>();
 	let tripRequested = $state(false);
 	let tripLoading = $state(false);
@@ -243,6 +245,18 @@
 		return v && valuationLabel(v, viewState.dateEnd);
 	}
 	const groupBy = $derived(controls.groupBy);
+	const statementCardIds = $derived(
+		data.accounts
+			.filter(
+				(account) =>
+					account.type === 'credit_card' &&
+					view.accountIds.includes(account.id) &&
+					(groupBy === 'category' ||
+						groupBy === 'trip' ||
+						!view.hidden.includes(accountGroup(account, groupBy)))
+			)
+			.map((account) => account.id)
+	);
 	const groupKeys = (list: Account[]) =>
 		[...list].sort((a, b) => a.id.localeCompare(b.id)).map((a) => accountGroup(a, groupBy));
 	// Assets slot after every existing key so adding one never repaints another series.
@@ -459,6 +473,28 @@
 					? `as of ${viewState.dateEnd}`
 					: `${viewState.dateStart} to ${viewState.dateEnd}`}
 			</div>
+			<details
+				class="mt-1"
+				ontoggle={(event) => {
+					if (event.currentTarget.open) statementReturnRequested = true;
+				}}
+			>
+				<summary class="min-h-9 cursor-pointer py-2 text-xs font-medium">
+					Statement reward return
+				</summary>
+				{#if statementReturnRequested}
+					<StatementReturn
+						dateStart={viewState.dateStart}
+						dateEnd={viewState.dateEnd}
+						cardIds={statementCardIds}
+						cardLabel={(id) => {
+							const card = data.accounts.find((account) => account.id === id);
+							return card ? accountLabel(card, viewState.dateStart, viewState.dateEnd) : 'Card';
+						}}
+						hideAmounts={controls.hideAmounts}
+					/>
+				{/if}
+			</details>
 		</div>
 	</header>
 	{#if data.savedAt}<p class="text-xs text-muted-foreground" role="status">

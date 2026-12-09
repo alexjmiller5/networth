@@ -84,7 +84,7 @@ function rate(earned: string, spendCents: number): string | null {
 	if (units.coefficient < 0n || spendCents <= 0) return null;
 	return quotient(units, { coefficient: BigInt(spendCents), scale: 2 }, 6);
 }
-function sum(values: string[]): string | null {
+export function sumRewardAmounts(values: string[]): string | null {
 	if (!values.length) return null;
 	return canonical(
 		values.map(exact).reduce((a, b) => {
@@ -122,7 +122,7 @@ export function statementEarnings(events: PeriodEvent[], rows: LedgerRow[]): Sta
 			.filter((r) => r.day >= start && r.day < endExclusive)
 			.reduce((n, r) => (r.kind === 'purchase' || r.kind === 'refund' ? n - r.cents : n), 0);
 		const parts = (kind: Part) =>
-			sum(
+			sumRewardAmounts(
 				(h.details?.base_bonus ?? []).flatMap((p) => (p.kind === kind && p.units ? [p.units] : []))
 			);
 		const r = rate(h.units_delta!, spend);
@@ -149,7 +149,7 @@ export function statementEarnings(events: PeriodEvent[], rows: LedgerRow[]): Sta
 	const recent = periods.filter((p) => p.closing > cutoff);
 	const rated = recent.filter((p) => p.rate !== null);
 	const ratedCents = rated.reduce((n, p) => n + cents(Number(p.spend)), 0);
-	const ratedEarned = sum(rated.map((p) => p.earned));
+	const ratedEarned = sumRewardAmounts(rated.map((p) => p.earned));
 
 	const diagnostics: string[] = [];
 	const purchases = priced.filter((r) => r.kind === 'purchase').map((r) => r.day);
@@ -173,7 +173,7 @@ export function statementEarnings(events: PeriodEvent[], rows: LedgerRow[]): Sta
 		status: 'available',
 		periods,
 		t12m: {
-			earned: sum(recent.map((p) => p.earned))!,
+			earned: sumRewardAmounts(recent.map((p) => p.earned))!,
 			ratedEarned,
 			spend: money(ratedCents),
 			rate: ratedEarned === null ? null : rate(ratedEarned, ratedCents),

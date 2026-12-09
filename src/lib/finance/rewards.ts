@@ -5,7 +5,12 @@ import {
 	selectRewardTermHeads,
 	type RewardEventVersion
 } from './reward-history';
-import { statementEarnings, type LedgerRow, type StatementEarnings } from './reward-periods';
+import {
+	statementEarnings,
+	sumRewardAmounts,
+	type LedgerRow,
+	type StatementEarnings
+} from './reward-periods';
 import {
 	canonical,
 	decimal as exact,
@@ -924,6 +929,72 @@ export function dollarValue(
 		estimated: true
 	};
 }
+type StatementReturnProgram = Pick<Program, 'account_id' | 'value'> & {
+	components: Pick<Component, 'role' | 'currency' | 'statements'>[];
+};
+
+/** Printed statement totals may include welcome awards. Compare complete windows only. */
+export function statementReturn(
+	programs: StatementReturnProgram[],
+	cardIds: string[],
+	start: string,
+	end: string
+) {
+	const endExclusive = addDays(end, 1);
+	const windows = cardIds.flatMap((accountId) => {
+		const periods = programs
+			.filter((program) => program.account_id === accountId)
+			.flatMap((program) =>
+				program.components.flatMap((component) =>
+					component.role !== 'qualifying' &&
+					component.role !== 'certificate' &&
+					component.statements?.status === 'available' &&
+					component.statements.currency === 'USD'
+						? component.statements.periods.map((period) => ({ period, component, program }))
+						: []
+				)
+			);
+		return periods.flatMap(({ period, component, program }) => {
+			if (period.start < start || period.endExclusive > endExclusive || period.rate === null)
+				return [];
+			// Multiple statement totals for the same card days could reuse the same purchase dollars.
+			if (
+				periods.some(
+					(other) =>
+						other.period !== period &&
+						other.period.start < period.endExclusive &&
+						other.period.endExclusive > period.start
+				)
+			)
+				return [];
+			const reward = dollarValue(component, period.earned, program);
+			return reward
+				? [
+						{
+							accountId,
+							reward,
+							spend: period.spend,
+							start: period.start,
+							end: addDays(period.endExclusive, -1)
+						}
+					]
+				: [];
+		});
+	});
+	const spend = sumRewardAmounts(windows.map((window) => window.spend));
+	const earned = sumRewardAmounts(windows.map((window) => window.reward.value));
+	if (spend === null || earned === null) return null;
+	return {
+		earned,
+		spend,
+		rate: quotient(exact(earned), exact(spend), 8),
+		estimated: windows.some((window) => window.reward.estimated),
+		cards: new Set(windows.map((window) => window.accountId)).size,
+		periods: windows.length,
+		covered: windows.map(({ accountId, start, end }) => ({ accountId, start, end }))
+	};
+}
+
 function roundCents(value: Decimal): Decimal {
 	if (value.scale <= 2) return value;
 	return exact(quotient(value, { coefficient: 1n, scale: 0 }, 2));
