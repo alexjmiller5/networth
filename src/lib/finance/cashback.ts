@@ -1,4 +1,4 @@
-import { bucketLabel, dateRange, type Bucket, type StackedSeries } from './series';
+import { bucketLabel, type Bucket } from './series';
 import type { Txn } from './types';
 
 export interface PurchaseCashback {
@@ -85,30 +85,4 @@ export function cashbackBars(
 
 export function cashbackShare(cashback: number, bar: number): number {
 	return bar === 0 ? 0 : Math.min(1, cashback / Math.abs(bar));
-}
-
-export function purchaseCashbackSeries(
-	purchases: PurchaseCashback[],
-	componentId: string,
-	start: string,
-	end: string,
-	bucket: Bucket
-): StackedSeries {
-	const dates = [...new Set(dateRange(start, end).map((date) => bucketLabel(date, bucket)))];
-	const totals = new Map<string, number>();
-	for (const purchase of purchases) {
-		if (
-			purchase.componentId !== componentId ||
-			!purchase.date ||
-			purchase.date < start ||
-			purchase.date > end
-		)
-			continue;
-		const day = bucketLabel(purchase.date, bucket);
-		totals.set(day, (totals.get(day) ?? 0) + purchase.amount);
-	}
-	return {
-		dates,
-		series: [{ key: 'cashback', data: dates.map((date) => totals.get(date) ?? null) }]
-	};
 }

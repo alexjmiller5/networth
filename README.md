@@ -10,8 +10,9 @@ the same date range, bucket, and amount visibility. Money shows balances by
 account, bank, type, or asset class, and net flows by category or trip. The
 Accounts selector limits the chart to open or closed accounts. Overview
 replaces the money chart with closing balances or period flow totals. Rewards
-shows purchase cashback, activity, statement earnings, or earning rate for one program
-component at a time.
+combines selected cash rewards accounts. Filter regular cashback and separately
+dated bonuses from its series menu. Activity, statement earnings, and earning
+rate show one program component at a time.
 
 Use **Saved views** to name the current filters and recall them in the same
 browser. Select **Last updated** in the header to see each account's latest

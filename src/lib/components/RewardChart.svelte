@@ -21,7 +21,12 @@
 	import IconFileInvoice from '@tabler/icons-svelte/icons/file-invoice';
 
 	import type { Rewards } from '$lib/finance/rewards';
-	import { purchaseCashbackSeries, type PurchaseCashback } from '$lib/finance/cashback';
+	import {
+		cashRewardRate,
+		cashRewardSeries,
+		type CashRewardEntry
+	} from '$lib/finance/cash-rewards';
+	import { type PurchaseCashback } from '$lib/finance/cashback';
 	import { rewardSeries, REWARD_SERIES } from '$lib/finance/reward-activity';
 	import { REWARD_MEASURES, type RewardMeasure, type RewardFilters } from '$lib/finance/controls';
 	import { formatMoney, formatMoneyTick } from '$lib/finance/display';
@@ -38,7 +43,11 @@
 		filters = $bindable(),
 		chartRange
 	}: {
-		data?: Rewards & { typedUnavailable: boolean; purchaseCashback?: PurchaseCashback[] | null };
+		data?: Rewards & {
+			typedUnavailable: boolean;
+			purchaseCashback?: PurchaseCashback[] | null;
+			cashRewards?: CashRewardEntry[] | null;
+		};
 		loading: boolean;
 		failed: boolean;
 		dateStart: string;
@@ -49,19 +58,20 @@
 		chartRange: Snippet<[Snippet]>;
 	} = $props();
 	const MEASURE_LABELS: Record<RewardMeasure, string> = {
-		purchases: 'Purchase cashback',
+		purchases: 'Cash rewards',
 		activity: 'Activity',
 		statements: 'Statement earnings',
 		rate: 'Earning rate'
 	};
 	const MEASURE_KEYS: Record<RewardMeasure, string[]> = {
-		purchases: ['cashback'],
+		purchases: ['regular', 'bonus'],
 		activity: ['earned', 'redeemed', 'expired', 'adjusted'],
 		statements: ['period_base', 'period_bonus', 'period_other'],
 		rate: ['rate']
 	};
 	const LABELS: Record<string, string> = {
-		cashback: 'Cashback',
+		regular: 'Regular cashback',
+		bonus: 'Cash bonuses',
 		earned: 'Earned',
 		redeemed: 'Redeemed',
 		expired: 'Expired',
@@ -72,7 +82,8 @@
 		rate: 'Earning rate'
 	};
 	const ICONS = {
-		cashback: IconWallet,
+		regular: IconWallet,
+		bonus: IconGift,
 		earned: IconTrendingUp,
 		redeemed: IconGift,
 		expired: IconHourglassEmpty,
@@ -100,11 +111,40 @@
 			}))
 		)
 	);
+	const cashUnits = $derived(
+		units.filter((unit) => cashRewardRate(unit.program, unit.component) !== null)
+	);
+	const savedCashAccounts = $derived(
+		cashUnits.filter((unit) => filters.cashAccounts?.includes(unit.key))
+	);
+	const cashAccounts = $derived(savedCashAccounts.length ? savedCashAccounts : cashUnits);
+	const cashLabel = $derived(
+		cashAccounts.length === cashUnits.length
+			? 'All cash accounts'
+			: cashAccounts.length === 1
+				? cashAccounts[0].label
+				: `${cashAccounts.length} cash accounts`
+	);
+	function toggleCashAccount(id: string) {
+		const selected = new Set(cashAccounts.map((unit) => unit.key));
+		if (selected.has(id)) selected.delete(id);
+		else selected.add(id);
+		filters.cashAccounts =
+			!selected.size || selected.size === cashUnits.length ? null : [...selected];
+	}
+	const cashEntries = $derived(
+		data?.cashRewards === undefined
+			? (data?.purchaseCashback ?? []).map((row): CashRewardEntry => ({
+					componentId: row.componentId,
+					amount: row.amount,
+					date: row.date,
+					kind: 'regular'
+				}))
+			: (data.cashRewards ?? [])
+	);
 	const selected = $derived(
 		units.find((u) => u.key === filters.component) ??
-			(filters.measure === 'purchases'
-				? units.find((u) => u.component.role === 'cash_reward' && u.component.currency === 'USD')
-				: null) ??
+			(filters.measure === 'purchases' ? cashUnits[0] : null) ??
 			units[0] ??
 			null
 	);
@@ -127,9 +167,9 @@
 	const series = $derived(
 		selected
 			? measure === 'purchases'
-				? purchaseCashbackSeries(
-						data?.purchaseCashback ?? [],
-						selected.key,
+				? cashRewardSeries(
+						cashEntries,
+						cashAccounts.map((unit) => unit.key),
 						dateStart,
 						dateEnd,
 						bucket
@@ -219,20 +259,57 @@
 {#snippet programControls()}
 	{#if selected}
 		<div class="flex flex-wrap items-center gap-2" role="group" aria-label="Reward chart controls">
-			<Select.Root
-				type="single"
-				value={selected.key}
-				onValueChange={(v) => (filters.component = v)}
-			>
-				<Select.Trigger class="min-h-9 max-w-full" aria-label="Program">
-					<IconCoin size={16} class="text-muted-foreground" /><span class="truncate"
-						>{selected.label}</span
-					>
-				</Select.Trigger>
-				<Select.Content class="max-h-80">
-					{#each units as unit (unit.key)}<Select.Item value={unit.key} label={unit.label} />{/each}
-				</Select.Content>
-			</Select.Root>
+			{#if measure === 'purchases'}
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<Button
+								{...props}
+								variant="outline"
+								class="min-h-9 max-w-full font-normal"
+								aria-label="Cash rewards accounts"
+							>
+								<IconWallet size={16} /><span class="truncate">{cashLabel}</span><IconChevronDown
+									size={16}
+								/>
+							</Button>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content class="max-h-80 max-w-[calc(100vw-2rem)] overflow-y-auto">
+						{#each cashUnits as account (account.key)}
+							<DropdownMenu.CheckboxItem
+								checked={cashAccounts.some((unit) => unit.key === account.key)}
+								closeOnSelect={false}
+								onCheckedChange={() => toggleCashAccount(account.key)}
+								>{account.label}</DropdownMenu.CheckboxItem
+							>
+						{/each}
+						{#if filters.cashAccounts}<DropdownMenu.Item
+								onclick={() => (filters.cashAccounts = null)}>Show all</DropdownMenu.Item
+							>{/if}
+						{#if !cashUnits.length}<DropdownMenu.Label>No cash rewards accounts</DropdownMenu.Label
+							>{/if}
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+			{:else}
+				<Select.Root
+					type="single"
+					value={selected.key}
+					onValueChange={(v) => (filters.component = v)}
+				>
+					<Select.Trigger class="min-h-9 max-w-full" aria-label="Program">
+						<IconCoin size={16} class="text-muted-foreground" /><span class="truncate"
+							>{selected.label}</span
+						>
+					</Select.Trigger>
+					<Select.Content class="max-h-80">
+						{#each units as unit (unit.key)}<Select.Item
+								value={unit.key}
+								label={unit.label}
+							/>{/each}
+					</Select.Content>
+				</Select.Root>
+			{/if}
 			<Select.Root
 				type="single"
 				value={measure}
@@ -301,7 +378,8 @@
 									? filters.hidden[measure].filter((k) => k !== key)
 									: [...filters.hidden[measure], key];
 								// Hiding everything would blank the chart: snap back to all.
-								filters.hidden[measure] = next.length >= legendKeys.length ? [] : next;
+								filters.hidden[measure] =
+									measure !== 'purchases' && next.length >= legendKeys.length ? [] : next;
 							}}><Icon size={16} class="mr-1.5" />{LABELS[key]}</DropdownMenu.CheckboxItem
 						>
 					{/each}
@@ -322,8 +400,8 @@
 	<section class="min-w-0" aria-label="Reward chart">
 		<div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
 			<h2 class="text-sm font-semibold">
-				{selected.label} · {measure === 'purchases'
-					? 'purchase cashback'
+				{measure === 'purchases' ? cashLabel : selected.label} · {measure === 'purchases'
+					? 'cash rewards'
 					: measure === 'activity'
 						? 'posted activity'
 						: measure === 'statements'
@@ -338,13 +416,18 @@
 			</h2>
 			<p class="w-full text-xs text-muted-foreground">
 				{measure === 'purchases'
-					? 'Posted cashback grouped by the date of the purchase that earned it.'
+					? 'Cashback uses the purchase date. Bonuses use the award date.'
 					: measure === 'activity'
 						? 'Dated, posted events. Redemptions and expiry plot below zero.'
 						: measure === 'statements'
 							? "Each bar is one statement's printed earnings at its closing date, split as printed."
 							: 'Printed statement earnings over net posted card purchases in the same statement window.'}
 			</p>
+			{#if measure === 'purchases' && cashAccounts.some((unit) => cashRewardRate(unit.program, unit.component) === 0.01)}
+				<p class="w-full text-xs text-muted-foreground">
+					Travel Rewards points are valued at 1¢ toward eligible travel or dining credits.
+				</p>
+			{/if}
 		</div>
 		<BalanceChart
 			data={shown}
@@ -358,15 +441,15 @@
 					? filters.hidden[measure].filter((k) => k !== key)
 					: [...filters.hidden[measure], key])}
 			labelFor={(key) => LABELS[key] ?? key}
-			slotFor={(key) => (key === 'cashback' ? 0 : REWARD_SERIES.indexOf(key))}
+			slotFor={(key) => (key === 'regular' ? 0 : key === 'bonus' ? 1 : REWARD_SERIES.indexOf(key))}
 			iconComponent={(key) => ICONS[key] ?? IconCoin}
 			{format}
 			tickFormat={tick}
-			ariaLabel={`${selected.label} rewards for the selected date range`}
+			ariaLabel={`${measure === 'purchases' ? cashLabel : selected.label} rewards for the selected date range`}
 		/>
 		{#if !applicable.length}<p class="mt-3 text-sm text-muted-foreground">
 				{measure === 'purchases'
-					? 'No posted purchase cashback recorded for this program and date range.'
+					? 'No posted cashback or cash bonuses recorded for these accounts and dates.'
 					: measure === 'activity'
 						? (selected.component.diagnostics[0] ?? 'No dated, posted events in this date range.')
 						: hasStatements

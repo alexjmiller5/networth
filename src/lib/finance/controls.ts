@@ -76,6 +76,7 @@ export type Measure = 'balances' | 'net' | 'spending' | 'income';
 export const REWARD_MEASURES = ['purchases', 'activity', 'statements', 'rate'] as const;
 export type RewardMeasure = (typeof REWARD_MEASURES)[number];
 export interface RewardFilters {
+	cashAccounts: string[] | null;
 	component: string | null;
 	measure: RewardMeasure;
 	lens: 'units' | 'dollars';
@@ -189,11 +190,14 @@ export function readControls(
 		showCashback: saved.showCashback === true,
 		chartData: choice(saved.chartData, ['money', 'rewards'], 'money'),
 		rewardFilters: {
+			cashAccounts: Array.isArray(reward.cashAccounts) ? strings(reward.cashAccounts) : null,
 			component: typeof reward.component === 'string' ? reward.component : null,
 			measure: choice(reward.measure, REWARD_MEASURES, 'purchases'),
 			lens: choice(reward.lens, ['units', 'dollars'], 'units'),
 			hidden: {
-				purchases: strings(rewardHidden.purchases),
+				purchases: strings(rewardHidden.purchases).filter(
+					(key) => key === 'regular' || key === 'bonus'
+				),
 				activity: strings(rewardHidden.activity),
 				statements: strings(rewardHidden.statements),
 				rate: strings(rewardHidden.rate)

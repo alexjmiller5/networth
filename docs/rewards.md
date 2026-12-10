@@ -7,14 +7,17 @@ expiry dates or cash value from a balance.
 
 ## One chart, many lenses
 
-The Rewards chart shows one program component and shares bucket, date
-range and amount visibility with Money. It has its own program, measure,
-units and series controls. The controls persist in the browser.
+Rewards shares the date range, bucket, and amount visibility with Money.
+The Cash rewards measure combines selected cash-value card accounts.
+Activity, Statement earnings and Earning rate each show one program component.
 
-- **Purchase cashback** sums posted dollar rewards linked to individual
-  purchases, bucketed by the original purchase date. Buckets without linked
-  records stay empty. Balance observations and statement totals do not fill
-  the gaps.
+- **Cash rewards** separates regular cashback on purchase dates from explicitly
+  itemized bonuses on their award dates. Buckets without linked purchases or
+  dated bonuses stay empty. Statement totals and balance observations cannot
+  supply either series. USD cash rewards enter at face value. BofA Travel
+  Rewards enters at one cent per point toward qualifying travel or dining
+  statement credits, following the [issuer's Travel Rewards terms](https://www.bankofamerica.com/credit-cards/products/travel-rewards-credit-card/).
+  Other native points stay outside the cash total.
 - **Activity** plots posted event heads by event date, signed like the source:
   earnings above the axis, redemptions and expiry below.
 - **Statement earnings** (cards only) plots each statement's printed earned-this-period

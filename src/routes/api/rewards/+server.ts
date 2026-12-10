@@ -32,6 +32,7 @@ export const GET: RequestHandler = async (event) => {
 					...assembleRewards([], [], [], rows.points_balances, { complete: false, today }),
 					typedUnavailable: true,
 					purchaseCashback: null,
+					cashRewards: null,
 					valuesUnavailable: true,
 					today
 				},

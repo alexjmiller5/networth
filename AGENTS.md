@@ -155,8 +155,11 @@ protects the site and every API route.
   Paged pulls have no snapshot guard and are therefore display-only. Unknown
   dates and unresolved instruments never select a current valuation. Custody cash
   is a ledger cross-check, never an additional asset. Evidence keys stay server-side.
-- The Rewards chart shows one native component at a time with measure, native
-  or dollar units, shared bucket and dates, and reward series controls. Known immutable
+- The Cash rewards measure combines selected USD card rewards and BofA Travel
+  Rewards valued at its published eligible travel-credit rate. Regular earnings
+  use an exact linked purchase date. Explicit bonus parts use an award date.
+  Statement totals do not supply either series. Other Rewards measures show
+  one native component at a time. Known immutable
   event heads produce earned, pending, redeemed and expired totals; snapshot
   differences never imply earnings. Undated balances show their latest capture,
   labelled as a capture, never as a source-dated balance. A card's earning rate is

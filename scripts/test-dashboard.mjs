@@ -77,10 +77,14 @@ async function click(selector) {
 }
 
 const moneyChart = 'canvas[aria-label^="Financial series"]';
-const rewardChart = 'canvas[aria-label^="Example Points rewards"]';
+const rewardChart = '[aria-label="Reward chart"] canvas';
 const mode = '[aria-label="Chart data"]';
 const rewards = {
 	legacyBalances: [],
+	cashRewards: [
+		{ componentId: 'example-points', date: '2030-01-20', amount: 7, kind: 'regular' },
+		{ componentId: 'travel-points', date: '2030-01-21', amount: 5, kind: 'bonus' }
+	],
 	purchaseCashback: [
 		{
 			source: 'example',
@@ -100,7 +104,9 @@ const rewards = {
 	programs: [
 		{
 			id: 'example-program',
-			label: 'Example Points',
+			label: 'Example Cash',
+			account_id: 'card',
+			provider: 'Example bank',
 			components: [
 				{
 					id: 'example-points',
@@ -120,6 +126,42 @@ const rewards = {
 					],
 					diagnostics: [],
 					events: []
+				}
+			]
+		},
+		{
+			id: 'travel-program',
+			account_id: 'travel',
+			provider: 'Bank of America',
+			label: 'BofA Travel Rewards',
+			components: [
+				{
+					id: 'travel-points',
+					role: 'redeemable',
+					unit: 'points',
+					currency: null,
+					balanceGroups: [],
+					balances: [],
+					events: [],
+					diagnostics: []
+				}
+			]
+		},
+		{
+			id: 'points-program',
+			account_id: 'points',
+			provider: 'Example bank',
+			label: 'Ordinary Points',
+			components: [
+				{
+					id: 'ordinary-points',
+					role: 'redeemable',
+					unit: 'points',
+					currency: null,
+					balanceGroups: [],
+					balances: [],
+					events: [],
+					diagnostics: []
 				}
 			]
 		}
@@ -355,7 +397,7 @@ try {
 	assert.equal(await evaluate('location.pathname'), '/');
 	assert.equal(await evaluate('document.querySelectorAll("canvas").length'), 1);
 	assert.equal(await evaluate('window.rewardReads'), 1);
-	assert.match(await evaluate('document.body.innerText'), /Example Points · purchase cashback/);
+	assert.match(await evaluate('document.body.innerText'), /All cash accounts · cash rewards/);
 	assert.ok(
 		await evaluate(actionsAboveDates),
 		'Rewards actions sit below the filters and above the right date picker'
@@ -377,6 +419,36 @@ try {
 		const image = await send('Page.captureScreenshot', { format: 'png' });
 		await Bun.write(process.env.NETWORTH_TEST_SCREENSHOT, Buffer.from(image.data, 'base64'));
 	}
+	await click('[aria-label="Cash rewards accounts"]');
+	await until(`document.querySelectorAll('[role="menuitemcheckbox"]').length === 2`);
+	assert.deepEqual(
+		await evaluate(
+			`[...document.querySelectorAll('[role="menuitemcheckbox"]')].map(node => node.innerText.trim())`
+		),
+		['Example Cash', 'BofA Travel Rewards']
+	);
+	await evaluate(
+		`document.querySelectorAll('[role="menuitemcheckbox"]')[1].setAttribute('data-test-cash-account', '')`
+	);
+	await click('[data-test-cash-account]');
+	await until(
+		`document.querySelector('[aria-label="Cash rewards accounts"]').innerText.includes('Example Cash')`
+	);
+	await click('[data-test-cash-account]');
+	await until(
+		`document.querySelector('[aria-label="Cash rewards accounts"]').innerText.includes('All cash accounts')`
+	);
+	await send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' });
+	await send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape' });
+	await click('button[title="Toggle Cash bonuses"]');
+	await until(
+		`document.querySelector('button[title="Toggle Cash bonuses"]')?.getAttribute('aria-pressed') === 'false'`
+	);
+	await click('button[title="Toggle Cash bonuses"]');
+	await until(
+		`document.querySelector('button[title="Toggle Cash bonuses"]')?.getAttribute('aria-pressed') === 'true'`
+	);
+
 	await choose('money');
 	await until(`document.querySelector(${JSON.stringify(moneyChart)})`);
 	assert.equal(await evaluate('document.querySelectorAll("canvas").length'), 1);

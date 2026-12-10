@@ -22,6 +22,7 @@
 	import BalanceChart from '$lib/components/BalanceChart.svelte';
 	import RewardChart from '$lib/components/RewardChart.svelte';
 	import type { Rewards } from '$lib/finance/rewards';
+	import type { CashRewardEntry } from '$lib/finance/cash-rewards';
 	import type { PurchaseCashback } from '$lib/finance/cashback';
 	import IconCashBanknote from '@tabler/icons-svelte/icons/cash-banknote';
 	import RangeSlider from '$lib/components/RangeSlider.svelte';
@@ -87,6 +88,7 @@
 	type RewardData = Rewards & {
 		typedUnavailable: boolean;
 		purchaseCashback?: PurchaseCashback[] | null;
+		cashRewards?: CashRewardEntry[] | null;
 	};
 
 	let { data }: { data: Estate & { savedAt: string | null } } = $props();
@@ -192,6 +194,7 @@
 			...data.coverage.map((c) => c.asOf?.slice(0, 10)),
 			...(data.valuations ?? []).map((v) => v.end),
 			...(rewardData?.purchaseCashback ?? []).map((purchase) => purchase.date),
+			...(rewardData?.cashRewards ?? []).map((reward) => reward.date),
 			...(rewardData?.programs ?? []).flatMap((p) =>
 				p.components.flatMap((c) => [
 					...c.events.map((e) => e.event_date),

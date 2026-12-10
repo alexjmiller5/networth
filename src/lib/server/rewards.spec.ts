@@ -204,7 +204,14 @@ it('returns only recorded USD cashback linked to one posted purchase', async () 
 			event('correction', { event_key: 'cash', supersedes_id: 'cash', units_delta: '3' }),
 			event('statement', { period_start: '2030-01-01', period_end_exclusive: '2030-01-03' }),
 			event('pending', { state: 'pending' }),
-			event('ambiguous')
+			event('ambiguous'),
+			event('award', {
+				units_delta: '25',
+				posted_date: '2030-01-08',
+				details: {
+					base_bonus: [{ kind: 'bonus', units: '25', native_label: 'New account spend bonus' }]
+				}
+			})
 		],
 		provenance: [
 			link('original', 'bank:purchase', 'cash'),
@@ -228,7 +235,15 @@ it('returns only recorded USD cashback linked to one posted purchase', async () 
 			amount: -50
 		}))
 	}));
-	expect((await loadRewards(input(fake.fetch, estate))).purchaseCashback).toEqual([
+	const view = await loadRewards(input(fake.fetch, estate));
+	expect(view.purchaseCashback).toEqual([
 		{ source: 'bank', sourceId: 'purchase', componentId: 'c', date: '2030-01-02', amount: 3 }
 	]);
+	expect(view.cashRewards).toEqual(
+		expect.arrayContaining([
+			{ componentId: 'c', kind: 'regular', date: '2030-01-02', amount: 3 },
+			{ componentId: 'c', kind: 'bonus', date: '2030-01-08', amount: 25 }
+		])
+	);
+	expect(view.cashRewards).toHaveLength(2);
 });

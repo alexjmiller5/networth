@@ -2,6 +2,7 @@ import { readEstate, type EstateSource, type HubRow } from './estate';
 import { assembleRewards, type RewardOptions, type Rewards } from '$lib/finance/rewards';
 import { selectRewardEventHeads } from '$lib/finance/reward-history';
 import { spendKind } from '$lib/finance/reward-periods';
+import { cashRewardRate, datedCashRewards, type CashRewardEntry } from '$lib/finance/cash-rewards';
 import type { PurchaseCashback } from '$lib/finance/cashback';
 import type { Estate } from '$lib/finance/assemble';
 import type { Txn } from '$lib/finance/types';
@@ -21,6 +22,7 @@ export interface RewardsView extends Rewards {
 	valuesUnavailable: boolean;
 	today: string;
 	purchaseCashback: PurchaseCashback[] | null;
+	cashRewards: CashRewardEntry[] | null;
 }
 export type RewardValue = { program_id: string; value_per_unit: string; revision: number };
 
@@ -156,10 +158,12 @@ export async function loadRewards(input: {
 			...card
 		}
 	);
+	const cashRewards: CashRewardEntry[] = [];
 	if (complete) {
 		for (const program of rewards.programs) {
 			for (const component of program.components) {
-				if (component.role !== 'cash_reward' || component.currency !== 'USD') continue;
+				const rate = cashRewardRate(program, component);
+				if (rate === null) continue;
 				for (const { head } of selectRewardEventHeads(component.events)) {
 					if (
 						!head ||
@@ -171,7 +175,11 @@ export async function loadRewards(input: {
 					)
 						continue;
 					const refs = byEvent.get(head.id);
-					if (refs?.size !== 1) continue;
+					if (!refs?.size) {
+						cashRewards.push(...datedCashRewards(component.id, rate, head));
+						continue;
+					}
+					if (refs.size !== 1) continue;
 					const [ref] = refs;
 					const purchase = ledger.get(ref);
 					const amount = Number(head.units_delta);
@@ -196,6 +204,8 @@ export async function loadRewards(input: {
 						}) !== 'purchase'
 					)
 						continue;
+					cashRewards.push(...datedCashRewards(component.id, rate, head, purchase.date));
+					if (rate !== 1) continue;
 					const purchaseKey = JSON.stringify([component.id, ref]);
 					purchaseCashback.set(purchaseKey, {
 						source: purchase.source,
@@ -211,6 +221,7 @@ export async function loadRewards(input: {
 	return {
 		...rewards,
 		purchaseCashback: complete ? [...purchaseCashback.values()] : null,
+		cashRewards: complete ? cashRewards : null,
 		typedUnavailable: false,
 		valuesUnavailable: owner.unavailable,
 		today: input.today
