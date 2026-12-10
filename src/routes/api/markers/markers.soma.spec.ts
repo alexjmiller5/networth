@@ -18,7 +18,10 @@ const event = (method: string, body?: unknown) =>
 				SOMA_HUB_URL: 'https://soma.example',
 				SOMA_MARKER_HUB_TOKEN: 'fixture-marker-token',
 				SOMA_HUB_TOKEN: 'fixture-read-token',
-				SOMA_MARKER_BACKEND: 'soma'
+				SOMA_MARKER_BACKEND: 'soma',
+				MARKERS_DB: {
+					prepare: () => ({ first: async () => ({ id: original.id, expiresAt: null }) })
+				}
 			}
 		},
 		url: new URL('https://dashboard.example/api/markers'),
@@ -27,7 +30,7 @@ const event = (method: string, body?: unknown) =>
 			headers: { origin: 'https://dashboard.example', 'content-type': 'application/json' },
 			...(body ? { body: JSON.stringify(body) } : {})
 		})
-	}) as Parameters<typeof GET>[0];
+	}) as unknown as Parameters<typeof GET>[0];
 
 const fakeHub = (reply: (route: string, body: Record<string, unknown>) => Response) => {
 	const fetch = vi.fn(async (input: URL, init: RequestInit) => {
@@ -133,4 +136,16 @@ it('passes both revision clocks to edits and makes delete retries use the same k
 	expect((await DELETE(event('DELETE', body))).status).toBe(204);
 	expect((await DELETE(event('DELETE', body))).status).toBe(204);
 	expect((await DELETE(event('DELETE', { ...body, revision: 1 }))).status).toBe(409);
+});
+
+it('fails closed before reaching Soma when the D1 fence has not been sealed', async () => {
+	const fetch = fakeHub(() => {
+		throw new Error('Soma must remain unavailable');
+	});
+	const mutation = event('POST', original);
+	mutation.platform!.env.MARKERS_DB = {
+		prepare: () => ({ first: async () => ({ id: original.id, expiresAt: 3000000000 }) })
+	} as unknown as D1Database;
+	expect((await POST(mutation)).status).toBe(503);
+	expect(fetch).not.toHaveBeenCalled();
 });

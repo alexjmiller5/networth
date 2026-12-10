@@ -3,7 +3,11 @@
 declare global {
 	namespace App {
 		interface Platform {
-			env: Env & { SOMA_HUB_URL: string; SOMA_MARKER_BACKEND?: string };
+			env: Env & {
+				SOMA_HUB_URL: string;
+				SOMA_MARKER_BACKEND?: string;
+				SOMA_MARKER_CUTOVER?: string;
+			};
 			ctx: ExecutionContext;
 			caches: CacheStorage;
 			cf?: IncomingRequestCfProperties;
