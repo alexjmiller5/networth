@@ -109,7 +109,14 @@ protects the site and every API route.
   Editing the question's filters shows Custom. Definitions live in Soma
   and can be edited through its supported operator interface.
   The information button beside the picker shows each runtime description
-  before selection. Opening or closing this popover leaves the graph, picker
+  before selection. A spending question with v1 `metric: 'runway'` opens
+  the rent-free runway scenario without changing the graph controls. Its
+  `options` holds the starting category IDs, optional insurance category ID,
+  and optional dated, disjoint cash and additional taxable amounts. The
+  scenario uses the prior three calendar months of owned spending, accounts
+  for noncash funding, and keeps scenario edits in memory. Amount concealment
+  masks totals and input fields. See `docs/runway.md`.
+  Opening or closing the information popover leaves the graph, picker
   selection and device preferences untouched.
 - Measure is one choice (`measureOf`/`setMeasure`): Balances, Net flow (spending
   and income together, never an implicit switch to balance changes), Spending or

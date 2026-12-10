@@ -239,3 +239,20 @@ it('uses the same owned non-rent amounts for the chart, Overview and headline', 
 	expect(questionIsActive(standard, replacement)).toBe(true);
 	expect(buildView(txns, [account], categories, replacement).total).toBe(218);
 });
+
+it('reads a runway scenario from the supported question payload and rejects unreviewed combinations', () => {
+	const filters = {
+		measure: 'spending',
+		groupBy: 'category',
+		activePreset: '90D',
+		bucket: 'month',
+		metric: 'runway',
+		options: { categoryIds: ['food'], cash: 400, balanceDate: '2026-02-01' }
+	};
+	expect(savedQuestion(filters)?.runway).toEqual(filters.options);
+	expect(
+		savedQuestion({ ...filters, options: { ...filters.options, balanceDate: '' } })
+	).toBeNull();
+	expect(savedQuestion({ ...filters, review: 'unreviewed' })).toBeNull();
+	expect(savedQuestion({ ...filters, metric: 'unknown' })).toBeNull();
+});

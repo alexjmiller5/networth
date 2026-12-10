@@ -10,6 +10,7 @@ import {
 } from './controls';
 import { isCategoryId } from './categoryTree';
 import { isDate, PRESET_LABELS, type PresetLabel } from './presets';
+import { parseRunwayPreset, type RunwayPreset } from './runway';
 
 const measures: Measure[] = ['balances', 'net', 'spending', 'income'];
 const buckets: Controls['bucket'][] = ['day', 'week', 'month', 'year'];
@@ -21,6 +22,7 @@ const filterKeys = [
 	'dateStart',
 	'dateEnd',
 	'review',
+	'metric',
 	'options'
 ];
 
@@ -36,6 +38,7 @@ export type QuestionPreset = {
 	dateEnd?: string;
 	review?: 'unreviewed';
 	options?: { excludeCategoryId: string };
+	runway?: RunwayPreset;
 };
 
 export function parseQuestionPreset(row: Record<string, unknown>): QuestionPreset | null {
@@ -55,10 +58,10 @@ export function parseQuestionPreset(row: Record<string, unknown>): QuestionPrese
 		return null;
 	}
 	if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
-	const f = value as QuestionPreset;
-	const options = f.options;
+	const { metric, options, ...f } = value as QuestionPreset & { metric?: string };
 	if (
 		Object.keys(value).some((key) => !filterKeys.includes(key)) ||
+		(metric !== undefined && metric !== 'runway') ||
 		!measures.includes(f.measure) ||
 		!GROUPS.includes(f.groupBy) ||
 		!buckets.includes(f.bucket) ||
@@ -67,7 +70,10 @@ export function parseQuestionPreset(row: Record<string, unknown>): QuestionPrese
 		(f.activePreset !== '' && !PRESET_LABELS.includes(f.activePreset))
 	)
 		return null;
+	const runway = metric === 'runway' ? parseRunwayPreset(options) : null;
+	if (metric === 'runway' && (!runway || f.measure !== 'spending' || f.review)) return null;
 	if (
+		metric === undefined &&
 		options !== undefined &&
 		(f.measure !== 'spending' ||
 			!options ||
@@ -85,6 +91,7 @@ export function parseQuestionPreset(row: Record<string, unknown>): QuestionPrese
 	if (f.activePreset !== '' && (f.dateStart !== undefined || f.dateEnd !== undefined)) return null;
 	return {
 		...f,
+		...(runway ? { runway } : { options }),
 		id: row.id,
 		name: row.name.trim(),
 		description: typeof row.description === 'string' ? row.description : ''

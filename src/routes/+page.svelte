@@ -23,6 +23,7 @@
 	import BenefitDetails from '$lib/components/BenefitDetails.svelte';
 	import InvestmentDetails from '$lib/components/InvestmentDetails.svelte';
 	import StatementReturn from '$lib/components/StatementReturn.svelte';
+	import RunwayDetails from '$lib/components/RunwayDetails.svelte';
 	import RangeSlider from '$lib/components/RangeSlider.svelte';
 	import * as Select from '$lib/components/ui/select';
 	import * as Popover from '$lib/components/ui/popover';
@@ -204,7 +205,7 @@
 	let selectedQuestion = $state('');
 	let questionError = $state(false);
 	const activeQuestion = $derived(
-		questions.find((q) => q.id === selectedQuestion && questionIsActive(q, controls))
+		questions.find((q) => q.id === selectedQuestion && (q.runway || questionIsActive(q, controls)))
 	);
 	async function loadQuestions() {
 		questionError = false;
@@ -557,7 +558,7 @@
 				onValueChange={(id) => {
 					const question = questions.find((q) => q.id === id);
 					if (!question) return;
-					controls = applyQuestionPreset(question, controls);
+					if (!question.runway) controls = applyQuestionPreset(question, controls);
 					selectedQuestion = question.id;
 				}}
 			>
@@ -613,6 +614,16 @@
 			Saved questions are unavailable.
 			<button class="underline" onclick={loadQuestions}>Retry</button>
 		</p>
+	{/if}
+
+	{#if activeQuestion?.runway}
+		{#key activeQuestion.id}
+			<RunwayDetails
+				estate={data}
+				preset={activeQuestion.runway}
+				hideAmounts={controls.hideAmounts}
+			/>
+		{/key}
 	{/if}
 
 	<div class="flex flex-wrap items-center gap-2" role="group" aria-label="Chart controls">
