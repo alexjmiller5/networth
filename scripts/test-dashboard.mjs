@@ -166,7 +166,7 @@ try {
           {id:'marker-1', date:'2030-01-20', end:null, title:'Example event'},
           {id:'marker-2', date:'2030-01-20', end:'2030-01-22', title:'Overlapping event'}
         ] });
-        if (path === '/api/rewards') { window.rewardReads++; return Response.json(${JSON.stringify(rewards)}); }
+        if (path === '/api/rewards') { window.rewardReads++; if (sessionStorage.getItem('test-cache-rewards')) return new Response(null, { status: 503 }); return Response.json(${JSON.stringify(rewards)}); }
         if (path.startsWith('/api/')) throw new Error('Unexpected API request: ' + path);
         return originalFetch(input, options);
       };
@@ -180,6 +180,19 @@ try {
 	});
 	await send('Page.navigate', { url });
 	await until(`document.querySelector(${JSON.stringify(moneyChart)})`);
+	const actionsAboveDates = `(() => {
+		const refresh = [...document.querySelectorAll('button')].find((button) => button.innerText.trim() === 'Refresh');
+		const endDate = document.querySelector('[aria-label="Pick end date"]');
+		const controls = document.querySelector('[aria-label="Reward chart controls"]') ?? document.querySelector('[aria-label="Chart controls"]');
+		const row = refresh.parentElement.getBoundingClientRect();
+		const date = endDate.getBoundingClientRect();
+		return row.top >= controls.getBoundingClientRect().bottom && row.bottom <= date.top &&
+			Math.abs(refresh.getBoundingClientRect().right - date.right) < 2;
+	})()`;
+	assert.ok(
+		await evaluate(actionsAboveDates),
+		'Money actions sit below the filters and above the right date picker'
+	);
 	const updated = '[aria-label^="Last updated"]';
 	assert.equal(
 		await evaluate(`document.querySelector(${JSON.stringify(updated)})?.textContent?.trim()`),
@@ -265,12 +278,28 @@ try {
 		await evaluate(`document.querySelector('[aria-label="Bucket"]').innerText.trim()`),
 		'Weekly'
 	);
+	const chartStyle = (selector) =>
+		evaluate(`(() => {
+		const canvas = document.querySelector(${JSON.stringify(selector)});
+		const { width, height } = canvas.getBoundingClientRect();
+		return { width, height, background: getComputedStyle(canvas.parentElement.parentElement).backgroundColor };
+	})()`);
+	const moneyStyle = await chartStyle(moneyChart);
 	await choose('rewards');
 	await until(`document.querySelector(${JSON.stringify(rewardChart)})`);
 	assert.equal(await evaluate('location.pathname'), '/');
 	assert.equal(await evaluate('document.querySelectorAll("canvas").length'), 1);
 	assert.equal(await evaluate('window.rewardReads'), 1);
 	assert.match(await evaluate('document.body.innerText'), /Example Points/);
+	assert.ok(
+		await evaluate(actionsAboveDates),
+		'Rewards actions sit below the filters and above the right date picker'
+	);
+	assert.deepEqual(
+		await chartStyle(rewardChart),
+		moneyStyle,
+		'Rewards and Money use the same plot surface and size'
+	);
 	assert.match(await evaluate('document.body.innerText'), /Show amounts/);
 	assert.deepEqual(
 		await evaluate(
@@ -323,6 +352,16 @@ try {
 		throw error;
 	}
 	assert.ok(await evaluate(`window.chartText.includes('Example store: 3%')`));
+
+	await choose('rewards');
+	await until(`document.querySelector(${JSON.stringify(rewardChart)})`);
+	await evaluate("sessionStorage.setItem('test-cache-rewards', 'yes')");
+	const rewardPage = await evaluate('performance.timeOrigin');
+	await send('Page.reload');
+	await until(
+		`performance.timeOrigin !== ${rewardPage} && window.rewardReads === 1 && document.querySelector(${JSON.stringify(rewardChart)})`
+	);
+	assert.doesNotMatch(await evaluate('document.body.innerText'), /Showing saved rewards data from/);
 
 	console.log(
 		'PASS: chart modes, account review dates, saved views, marker lanes, cashback hatching and tooltip, and mobile layout'

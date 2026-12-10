@@ -83,7 +83,9 @@ protects the site and every API route.
   redemption without a category is not spending. It charts as Points-paid (gift
   icon) under Wallets & rewards, and in its category when grouped by category.
 - The chart data dropdown switches between Money and Rewards on the dashboard.
-  Both share the date preset, range, bucket and amount concealment. Money shows
+  Both share the date preset, range, bucket, amount concealment, plot
+  dimensions, and background. Chart actions sit immediately above the range
+  picker. Money shows
   balances by account, bank, type or asset class, and net flows by category or
   trip. Internal transfers affect balances only. Overview uses closing balances
   or period flow totals. Unavailable amounts remain distinct from zero.

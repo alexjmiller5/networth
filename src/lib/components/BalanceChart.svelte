@@ -67,7 +67,6 @@
 		hidden: string[];
 		applicable: string[];
 		onToggle: (key: string) => void;
-		heightClass?: string;
 		labelFor?: (key: string, start?: string, end?: string) => string;
 		/** Stable palette slot per series key - keeps an entity's color fixed
 		 * when filtering or reordering changes the series array. */
@@ -98,7 +97,6 @@
 		hidden,
 		applicable,
 		onToggle,
-		heightClass = 'h-[360px] sm:h-[460px]',
 		labelFor = (k) => k,
 		slotFor,
 		iconFor = () => undefined,
@@ -588,7 +586,7 @@
 		{averageLabel}: {selectedAverage === null ? 'Unavailable' : money(selectedAverage!)}
 	</p>
 {/if}
-<div class="relative w-full {heightClass}">
+<div class="relative h-[360px] w-full sm:h-[460px]">
 	<canvas bind:this={canvas} aria-label={ariaLabel}></canvas>
 	<MarkerTooltip.Provider>
 		{#each markerLabels as position (position.marker.id)}

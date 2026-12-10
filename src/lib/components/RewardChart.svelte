@@ -41,7 +41,7 @@
 		filters = $bindable(),
 		chartRange
 	}: {
-		data?: Rewards & { typedUnavailable: boolean; savedAt: string | null };
+		data?: Rewards & { typedUnavailable: boolean };
 		loading: boolean;
 		failed: boolean;
 		dateStart: string;
@@ -201,9 +201,6 @@
 	const readable = (text: string) => text.replace(/\d{4}-\d\d-\d\d/g, dateLabel);
 </script>
 
-{#if data?.savedAt}<p role="status" class="text-xs text-muted-foreground">
-		Showing saved rewards data from {new Date(data.savedAt).toLocaleString()}.
-	</p>{/if}
 {#if failed}<p role="alert" class="text-sm text-destructive">
 		Rewards could not be loaded. Select Refresh to try again.
 	</p>{/if}
@@ -304,9 +301,11 @@
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
 	</div>
-	{@render chartRange()}
+{/if}
+{@render chartRange()}
 
-	<section class="min-w-0 rounded-xl border bg-card p-4 sm:p-6" aria-label="Reward chart">
+{#if selected}
+	<section class="min-w-0" aria-label="Reward chart">
 		<div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
 			<h2 class="text-sm font-semibold">
 				{selected.label} · {measure === 'balances'
@@ -349,7 +348,6 @@
 			iconComponent={(key) => ICONS[key] ?? IconCoin}
 			{format}
 			tickFormat={tick}
-			heightClass="h-[300px] sm:h-[400px]"
 			ariaLabel={`${selected.label} rewards for the selected date range`}
 		/>
 		{#if !applicable.length}<p class="mt-3 text-sm text-muted-foreground">

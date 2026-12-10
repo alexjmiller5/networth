@@ -86,7 +86,6 @@
 	import { readSavedViews, writeSavedViews, type SavedView } from '$lib/finance/saved-views';
 	type RewardData = Rewards & {
 		typedUnavailable: boolean;
-		savedAt: string | null;
 		purchaseCashback?: PurchaseCashback[] | null;
 	};
 
@@ -103,7 +102,7 @@
 		rewardsError = false;
 		try {
 			const result = await readDashboard<RewardData>('/api/rewards', fetch, { refresh });
-			rewardData = { ...result.data, savedAt: result.savedAt };
+			rewardData = result.data;
 		} catch {
 			rewardsError = true;
 		} finally {
@@ -503,13 +502,55 @@
 <Seo title="networth" description="Money over time, across every account." />
 
 {#snippet chartRange()}
-	<RangeSlider
-		min={minDate}
-		max={maxDate}
-		start={viewState.dateStart}
-		end={viewState.dateEnd}
-		onchange={setDates}
-	/>
+	<div class="flex flex-col gap-2">
+		<div
+			class="flex flex-wrap items-center justify-end gap-2"
+			role="group"
+			aria-label="Chart actions"
+		>
+			{#if !showRewards}<Button
+					variant="outline"
+					class="min-h-9"
+					disabled={controls.hideAmounts || !markersLoaded}
+					title={controls.hideAmounts
+						? 'Show amounts to edit marker text'
+						: markersLoaded
+							? 'Add or edit event markers'
+							: 'Loading markers'}
+					onclick={() => (markersOpen = true)}><IconFlag size={16} />Markers</Button
+				>{/if}
+			<Button
+				variant="outline"
+				class="min-h-9"
+				aria-pressed={controls.hideAmounts}
+				title="Conceal amounts on this device; account names and chart shapes stay visible"
+				onclick={() => (controls.hideAmounts = !controls.hideAmounts)}
+			>
+				{#if controls.hideAmounts}<IconEye size={16} />Show amounts{:else}<IconEyeOff
+						size={16}
+					/>Hide amounts{/if}
+			</Button>
+			<Button
+				variant="outline"
+				class="min-h-9"
+				title="Reload the latest data from the hub; this does not start a bank sync"
+				onclick={refresh}
+				disabled={refreshing || rewardsLoading}
+				><IconRefresh
+					size={16}
+					class={refreshing || rewardsLoading ? 'animate-spin' : ''}
+				/>{refreshing || rewardsLoading ? 'Refreshing' : 'Refresh'}</Button
+			>
+		</div>
+		{#if refreshError}<p class="text-sm text-destructive" role="alert">{refreshError}</p>{/if}
+		<RangeSlider
+			min={minDate}
+			max={maxDate}
+			start={viewState.dateStart}
+			end={viewState.dateEnd}
+			onchange={setDates}
+		/>
+	</div>
 {/snippet}
 
 <main class="mx-auto flex max-w-7xl flex-col gap-4 p-4 sm:p-6">
@@ -572,45 +613,6 @@
 			Showing saved data from {new Date(data.savedAt).toLocaleString()}.
 			<a href="/?online=1" data-sveltekit-reload class="underline">Reconnect</a>
 		</p>{/if}
-
-	<div class="flex flex-wrap items-center justify-end gap-2">
-		<div class="flex flex-wrap gap-2">
-			{#if !showRewards}<Button
-					variant="outline"
-					class="min-h-9"
-					disabled={controls.hideAmounts || !markersLoaded}
-					title={controls.hideAmounts
-						? 'Show amounts to edit marker text'
-						: markersLoaded
-							? 'Add or edit event markers'
-							: 'Loading markers'}
-					onclick={() => (markersOpen = true)}><IconFlag size={16} />Markers</Button
-				>{/if}
-			<Button
-				variant="outline"
-				class="min-h-9"
-				aria-pressed={controls.hideAmounts}
-				title="Conceal amounts on this device; account names and chart shapes stay visible"
-				onclick={() => (controls.hideAmounts = !controls.hideAmounts)}
-			>
-				{#if controls.hideAmounts}<IconEye size={16} />Show amounts{:else}<IconEyeOff
-						size={16}
-					/>Hide amounts{/if}
-			</Button>
-			<Button
-				variant="outline"
-				class="min-h-9"
-				title="Reload the latest data from the hub; this does not start a bank sync"
-				onclick={refresh}
-				disabled={refreshing || rewardsLoading}
-				><IconRefresh
-					size={16}
-					class={refreshing || rewardsLoading ? 'animate-spin' : ''}
-				/>{refreshing || rewardsLoading ? 'Refreshing' : 'Refresh'}</Button
-			>
-		</div>
-	</div>
-	{#if refreshError}<p class="text-sm text-destructive" role="alert">{refreshError}</p>{/if}
 
 	<div class="flex flex-wrap items-center gap-2" role="group" aria-label="Chart controls">
 		<Select.Root type="single" bind:value={controls.chartData}>
