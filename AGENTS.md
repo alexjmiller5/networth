@@ -82,54 +82,19 @@ protects the site and every API route.
   Only USD valuation and event chain heads count; it never moves a balance, and a
   redemption without a category is not spending. It charts as Points-paid (gift
   icon) under Wallets & rewards, and in its category when grouped by category.
-- Chart and Overview share one control bar: Measure, date preset, bucket,
-  grouping, View (Bars, Area, Line, Overview), per-bucket or running total,
-  Accounts and Series. Page links and the Markers, Hide amounts and Refresh
-  actions sit in their own row above it. Both views keep the same width,
-  selector positions and date controls; bucket and running total are disabled
-  in Overview. Overview uses closing balances or period flow totals; an
-  unavailable balance stays distinct from zero, while a flow series with no
-  categorized activity in range is a dimmed $0. Filtering must not change an
-  entity's palette slot.
-- The Question picker reads versioned saved views from Soma's
-  `networth_presets` through `/api/questions` and `readEstate`. It applies
-  a supported measure, grouping, time bucket and date rule to the main graph.
-  A spending question may filter for a missing transaction review timestamp or
-  exclude a catalog category subtree with v1 `options.excludeCategoryId`.
-  The exclusion is applied to owned flow pieces before chart, Overview and
-  headline totals. A missing spending category makes the filtered view
-  unavailable. The category ID is runtime data, and the active exclusion
-  remains visible and removable after manual edits.
-  Unsupported filter keys, invalid dates and incompatible measure/group
-  combinations are skipped. Account and series selections start from the
-  whole estate for each question. Amount concealment stays device-local.
-  Editing the question's filters shows Custom. Definitions live in Soma
-  and can be edited through its supported operator interface.
-  The information button beside the picker shows each runtime description
-  before selection. A spending question with v1 `metric: 'runway'` opens
-  the rent-free runway scenario without changing the graph controls. Its
-  `options` holds the starting category IDs, optional insurance category ID,
-  and optional dated, disjoint cash and additional taxable amounts. The
-  scenario uses the prior three calendar months of owned spending, accounts
-  for noncash funding, and keeps scenario edits in memory. Amount concealment
-  masks totals and input fields. See `docs/runway.md`.
-  Opening or closing the information popover leaves the graph, picker
-  selection and device preferences untouched.
-- Measure is one choice (`measureOf`/`setMeasure`): Balances, Net flow (spending
-  and income together, never an implicit switch to balance changes), Spending or
-  Income. Balances cannot group by category: choosing Balances regroups by
-  account, and choosing By category from Balances returns to the saved flow
-  direction. Internal transfers affect balances but no flow.
-- Accounts is one menu of three independent multiselects (`toggleChoice`; an
-  emptied section snaps back to all): Status (Open, Closed), Asset class (Cash,
-  Investments, Deposits) and Source (Bank & investment accounts, Wallets &
-  rewards). Its trigger fills and names only the narrowed choices
-  (`accountFilter`). The selections apply to account series, overview totals,
-  and coverage. Deposits count under Bank & investment accounts; saves that
-  predate Deposits and selected every class gain it.
-  Stored-value accounts belong to wallets/rewards; points snapshots appear with
-  that selection, separately from dollars. Asset-class grouping uses account
-  types.
+- The chart data dropdown switches between Money and Rewards on the dashboard.
+  Both share the date preset, range, bucket and amount concealment. Money shows
+  balances by account, bank, type or asset class, and net flows by category or
+  trip. Internal transfers affect balances only. Overview uses closing balances
+  or period flow totals. Unavailable amounts remain distinct from zero.
+  The Accounts selector restricts the chart and headline to open or closed
+  accounts. Filtering must not change an entity's palette slot.
+- Saved views preserve the current chart controls in browser storage under a
+  user-supplied name. Reapplying a view validates its fields and recomputes
+  relative dates. Device-wide amount concealment stays independent of views.
+- The header's Last updated date comes from the newest explicit account
+  checkpoint. Its account list includes accounts with unknown review dates
+  and does not use market price dates as review dates.
 - Account names follow the registry's effective-date history, with one stable
   ledger through product conversions. Account metadata lives in the data
   estate, never in source code. Tooltip rows that display as zero are hidden.
@@ -140,13 +105,10 @@ protects the site and every API route.
   A closed investment with independently verified zero cash and flat positions
   may show current zero in Overview at/after that checkpoint. Its historical
   market values remain unavailable; never backfill the chart with zeroes.
-- The Benefits disclosure below the graph loads on first open. It shares the
-  `/benefits` view and authenticated loader, and uses the chart’s amount concealment.
-  Provider-native plans and observations stay separate from cash and net worth.
-  Keep metrics independent and nullable; suppressed vested amounts
-  stay null. Group by plan/year, order source date before capture time, and never
-  publish raw evidence references. Reuse device-local amount concealment, including
-  eligibility prose, without resetting other controls. See `docs/benefits.md`.
+- Provider-native benefits from `/api/benefits` stay separate from cash and
+  net worth. Keep metrics independent and nullable. Group observations by plan
+  and year, order by source date before capture time, and omit raw evidence
+  references. See `docs/benefits.md`.
 - Investment accounts are valued by `valuation.ts`: dated signed ledger positions
   times the dated raw close (or NAV), plus custody cash only when the account has
   a monetary gate (a workplace plan exposes none). A day is available only when
@@ -166,7 +128,7 @@ protects the site and every API route.
 - Prices live in Networth's own `PRICES_DB` (`networth-prices`,
   `migrations-prices/`): `price_mappings` (owner data: account + exact ledger
   security -> tiingo symbol, Fidelity fund number, alphavantage symbol, or
-  netbenefits) edited on `/investments` via `/api/price-mappings`, and
+  netbenefits) managed through `/api/price-mappings`, and
   `price_closes` (raw provider closes keyed provider/symbol/date). NetBenefits plan
   funds have no public series: their NAVs are Soma `investment_observations`
   recorded during finance runs (the current NAV, month-end closes and the plan's
@@ -178,17 +140,15 @@ protects the site and every API route.
   free tier: 50 requests/hour, 1,000/day, 500 symbols/month, internal personal use
   only) is a Worker secret; `ALPHA_VANTAGE_API_KEY` is optional and unprovisioned.
   Details in `docs/price-history.md`.
-- The first-open Investments disclosure shares the read-only observations view
-  and authenticated loader with `/investments`, which hosts the price source editor.
-  Both views display native instrument observations with exact decimal text.
+- `/api/investments` exposes native instrument observations as exact decimal text.
   Source dates, timestamps, currencies, and price clocks remain separate groups.
   Validate complete correction membership before selecting heads; forks, cycles,
   duplicate IDs, missing predecessors and cross-group edges suppress selection.
   Paged pulls have no snapshot guard and are therefore display-only. Unknown
   dates and unresolved instruments never select a current valuation. Custody cash
   is a ledger cross-check, never an additional asset. Evidence keys stay server-side.
-- `/rewards` keeps each native component separate: one chart per unit with
-  measure, native/dollar lens, bucket, dates and series controls. Known immutable
+- The Rewards chart shows one native component at a time with measure, native
+  or dollar units, shared bucket and dates, and reward series controls. Known immutable
   event heads produce earned, pending, redeemed and expired totals; snapshot
   differences never imply earnings. Undated balances show their latest capture,
   labelled as a capture, never as a source-dated balance. A card's earning rate is
@@ -200,12 +160,7 @@ protects the site and every API route.
   only from published `reward_terms` / `redemption_valuations`; unknown stays an
   explicit diagnostic, never zero. Owner dollars-per-unit values live in
   `MARKERS_DB.reward_values` (`/api/reward-values`), never Soma or git; legacy
-  snapshots remain explicitly untyped. The dashboard's Statement reward return
-  defaults to ongoing purchase earnings in whole matching windows. Each
-  included statement's issuer line items must reconcile to the printed total
-  and identify all nonzero earnings as purchase earnings or an explicit
-  welcome award. Incomplete or ambiguous statements remain available in the
-  printed-total view. See `docs/rewards.md`.
+  snapshots remain explicitly untyped. See `docs/rewards.md`.
 - Noncash refundable assets (Soma `assets` + `asset_events`, such as a
   security deposit) are owned principal that counts in net worth but is not
   spendable. `refundable-principal.ts` validates their complete dated events
@@ -275,7 +230,9 @@ protects the site and every API route.
   records. Missing storage makes the editor unavailable.
 - Marker dates are UTC calendar labels. An optional inclusive end date creates
   a range; points/ranges anchor to their containing chart buckets after exact
-  selected-date filtering. All markers remain accessible in the in-view list.
+  selected-date filtering. Overlapping labels use separate vertical lanes,
+  including when they share a bucket. Markers remain accessible in the in-view
+  list.
 - Concealment hides marker free text in labels, tooltips, accessible names and
   lists, and disables the editor. Dates/relative geometry can remain visible.
 - D1 provisioning uses `scripts/cf-d1.py` and project-owned operator credentials.

@@ -1,16 +1,15 @@
 # Native reward views
 
-`/rewards` reads programs, immutable unit components, source event versions, balance
+The dashboard’s Rewards mode reads programs, immutable unit components, source event versions, balance
 observations, terms and redemption valuations through the dedicated Soma reader.
 The application never invents account identities, reward units, earning history,
 expiry dates or cash value from a balance.
 
 ## One chart, many lenses
 
-The page is one chart per selected unit (program component) with the dashboard
-controls: unit, measure (Balances or Activity), lens (Native units or Dollars),
-bucket, date preset and range, and a series filter. All controls persist on the
-device; the URL stays clean.
+The Rewards chart shows one program component and shares bucket, date
+range and amount visibility with Money. It has its own program, measure,
+units and series controls. The controls persist in the browser.
 
 - **Balances** plot each observation at its source date, or at its capture day when
   the source gives no date. A bucket shows its closing observation; empty buckets stay
@@ -25,7 +24,7 @@ device; the URL stays clean.
 - **Dollars** apply only to cash rewards (exact) or to a unit whose program has an
   owner-entered value, labelled as an estimate. Qualifying counters never have one.
 
-## Figures beside the chart
+## Reward data
 
 - **Available / pending**: a source-dated selection first; otherwise the latest
   capture, shown as "Captured <date>, no source date". A capture never outranks a
@@ -61,25 +60,10 @@ device; the URL stays clean.
 ## Owner values
 
 The per-program dollars-per-unit value is dashboard state in Networth's own
-`MARKERS_DB` (`reward_values`, `migrations/0002_reward_values.sql`), edited on
-`/rewards` and served by `/api/reward-values` (Access, same-origin JSON writes,
+`MARKERS_DB` (`reward_values`, `migrations/0002_reward_values.sql`) and is managed
+through `/api/reward-values` (Access, same-origin JSON writes,
 revision compare-and-set). It never enters Soma or git, and it only labels
 estimates; frozen redemption valuations stay as published.
 
 Unknown stays an explicit diagnostic everywhere. Evidence locators and credentials
 remain server-side. Amount concealment masks every amount and chart scale.
-
-The main dashboard's **Statement reward return** disclosure reuses the posted
-statement-period rates for selected card accounts. It counts only whole USD
-purchase windows inside the selected dates, excludes overlapping or unusable
-windows, and divides their combined earnings by their combined net purchases.
-Native units use the existing owner-entered dollar value and are labeled
-estimated. The display identifies the number of matched statements and cards.
-Ongoing purchase return is the default. It uses issuer line items that
-reconcile to the printed total and excludes explicitly labeled new-account
-awards. Known category, relationship and purchase promotions count. A
-nonzero ambiguous bonus line or incomplete itemization removes that
-statement's earnings and purchases from ongoing return. The printed-total
-option restores all matched statements and can include welcome awards.
-Both views use full card charges, including rent and fronted amounts.
-Category, trip and transaction filters apply to the chart.

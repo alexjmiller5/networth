@@ -8,8 +8,7 @@ is written back to Soma.
 
 `price_mappings` in `PRICES_DB` maps an account and its exact ledger security
 (the `txns_<source>.ticker`, which equals the instrument's `native_security_id`)
-to one series. Edit them on `/investments` (Price sources); they are never source
-code or Soma rows.
+to one series. Manage mappings through `/api/price-mappings`. They are operator data.
 
 | Provider       | Symbol                                                                            | History                                                                                                                                                                                                                               |
 | -------------- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

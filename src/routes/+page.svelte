@@ -9,21 +9,19 @@
 		UNAVAILABLE_TRIP,
 		type TripData
 	} from '$lib/finance/trips';
+	import IconX from '@tabler/icons-svelte/icons/x';
 	import IconFlag from '@tabler/icons-svelte/icons/flag';
 	import MarkersDialog from '$lib/components/MarkersDialog.svelte';
 	import TransactionFilter from '$lib/components/TransactionFilter.svelte';
 	import { visibleMarkers, type Marker, type MarkerInput } from '$lib/finance/markers';
-	import { formatMoney, formatUnits, formatCoverage, valuationLabel } from '$lib/finance/display';
+	import { formatMoney, formatCoverage, valuationLabel } from '$lib/finance/display';
 	import IconEye from '@tabler/icons-svelte/icons/eye';
-	import IconHeartHandshake from '@tabler/icons-svelte/icons/heart-handshake';
 	import IconEyeOff from '@tabler/icons-svelte/icons/eye-off';
 	import { readDashboard } from '$lib/offline';
 	import Seo from '$lib/components/seo.svelte';
 	import BalanceChart from '$lib/components/BalanceChart.svelte';
-	import BenefitDetails from '$lib/components/BenefitDetails.svelte';
-	import InvestmentDetails from '$lib/components/InvestmentDetails.svelte';
-	import StatementReturn from '$lib/components/StatementReturn.svelte';
-	import RunwayDetails from '$lib/components/RunwayDetails.svelte';
+	import RewardChart from '$lib/components/RewardChart.svelte';
+	import type { Rewards } from '$lib/finance/rewards';
 	import RangeSlider from '$lib/components/RangeSlider.svelte';
 	import * as Select from '$lib/components/ui/select';
 	import * as Popover from '$lib/components/ui/popover';
@@ -46,14 +44,11 @@
 	import IconSum from '@tabler/icons-svelte/icons/sum';
 	import IconRefresh from '@tabler/icons-svelte/icons/refresh';
 	import IconHelp from '@tabler/icons-svelte/icons/help';
-	import IconInfoCircle from '@tabler/icons-svelte/icons/info-circle';
 	import IconBuildingBank from '@tabler/icons-svelte/icons/building-bank';
 	import IconWallet from '@tabler/icons-svelte/icons/wallet';
 	import IconCash from '@tabler/icons-svelte/icons/cash';
 	import IconChartPie from '@tabler/icons-svelte/icons/chart-pie';
 	import IconGift from '@tabler/icons-svelte/icons/gift';
-	import IconReceipt from '@tabler/icons-svelte/icons/receipt';
-	import IconCoin from '@tabler/icons-svelte/icons/coin';
 	import IconLockDollar from '@tabler/icons-svelte/icons/lock-dollar';
 	import IconChevronRight from '@tabler/icons-svelte/icons/chevron-right';
 	import IconArrowLeft from '@tabler/icons-svelte/icons/arrow-left';
@@ -67,7 +62,6 @@
 	} from '$lib/finance/presets';
 	import {
 		ACCOUNT_STATUSES,
-		accountFilter,
 		accountLabel,
 		ASSET_CLASSES,
 		BALANCE_SOURCES,
@@ -75,37 +69,41 @@
 		CLASS_LABELS,
 		clearControlParams,
 		FRIEND_PAID,
-		measureOf,
 		REWARDS_PAID,
 		BENEFITS_PAID,
-		pointsAt,
 		readControls,
-		setMeasure,
-		SOURCE_LABELS,
 		STATUS_LABELS,
-		toggleChoice,
 		toggleHidden,
 		totalLabels,
 		writeControls,
-		type Controls,
-		type Measure
+		type Controls
 	} from '$lib/finance/controls';
 	import { accountGroup, type Bucket } from '$lib/finance/series';
 	import type { Account, AssetClass, GroupBy, AccountCoverage } from '$lib/finance/types';
 	import type { Estate } from '$lib/finance/assemble';
-	import {
-		applyQuestionPreset,
-		questionIsActive,
-		type QuestionPreset
-	} from '$lib/finance/question-presets';
+	import { readSavedViews, writeSavedViews, type SavedView } from '$lib/finance/saved-views';
+	type RewardData = Rewards & { typedUnavailable: boolean; savedAt: string | null };
 
 	let { data }: { data: Estate & { savedAt: string | null } } = $props();
 	// Noncash assets chart like balance-only accounts; snapshots saved before them have none.
 	const assets = $derived(data.assets ?? []);
 	const accounts = $derived([...data.accounts, ...assets]);
-	let benefitsRequested = $state(false);
-	let investmentsRequested = $state(false);
-	let statementReturnRequested = $state(false);
+	let rewardData = $state<RewardData>();
+	let rewardsLoading = $state(false);
+	let rewardsError = $state(false);
+	async function loadRewards(refresh = false) {
+		if (rewardsLoading) return;
+		rewardsLoading = true;
+		rewardsError = false;
+		try {
+			const result = await readDashboard<RewardData>('/api/rewards', fetch, { refresh });
+			rewardData = { ...result.data, savedAt: result.savedAt };
+		} catch {
+			rewardsError = true;
+		} finally {
+			rewardsLoading = false;
+		}
+	}
 	let tripData = $state<TripData>();
 	let tripRequested = $state(false);
 	let tripLoading = $state(false);
@@ -138,7 +136,7 @@
 		}
 	}
 	$effect(() => {
-		if (controls.groupBy === 'trip' && !tripRequested) void loadTrips();
+		if (!showRewards && controls.groupBy === 'trip' && !tripRequested) void loadTrips();
 	});
 
 	let markers = $state<Marker[]>([]);
@@ -187,7 +185,14 @@
 			...data.txns.flatMap((t) => [t.date, ...(t.shares ?? []).map((s) => s.date)]),
 			...data.points.map((p) => p.scrapedAt.slice(0, 10)),
 			...data.coverage.map((c) => c.asOf?.slice(0, 10)),
-			...(data.valuations ?? []).map((v) => v.end)
+			...(data.valuations ?? []).map((v) => v.end),
+			...(rewardData?.programs ?? []).flatMap((p) =>
+				p.components.flatMap((c) => [
+					...c.balances.map((b) => b.source_date ?? (b.source_as_of ?? b.scraped_at).slice(0, 10)),
+					...c.events.map((e) => e.event_date),
+					...(c.statements?.periods ?? []).map((p) => p.closing)
+				])
+			)
 		]
 			.filter(isDate)
 			.sort()
@@ -200,34 +205,68 @@
 	} catch {
 		/* Browsing still works with storage disabled. */
 	}
-	let controls = $state(untrack(() => readControls(storage, minDate, maxDate)));
-	let questions = $state<QuestionPreset[]>([]);
-	let selectedQuestion = $state('');
-	let questionError = $state(false);
-	const activeQuestion = $derived(
-		questions.find((q) => q.id === selectedQuestion && (q.runway || questionIsActive(q, controls)))
+	function dashboardControls(saved: Controls) {
+		return { ...saved, assetClassFilter: [...ASSET_CLASSES], balanceSources: [...BALANCE_SOURCES] };
+	}
+	let controls = $state(
+		untrack(() => {
+			const saved = dashboardControls(readControls(storage, minDate, maxDate));
+			if (new URLSearchParams(window.location.search).get('chartData') === 'rewards')
+				saved.chartData = 'rewards';
+			return saved;
+		})
 	);
-	async function loadQuestions() {
-		questionError = false;
-		try {
-			const response = await fetch('/api/questions', {
-				cache: 'no-store',
-				signal: AbortSignal.timeout(20_000)
-			});
-			if (!response.ok) throw new Error('Saved questions unavailable');
-			const result: QuestionPreset[] = await response.json();
-			if (!Array.isArray(result)) throw new Error('Invalid question list');
-			questions = result;
-		} catch {
-			questionError = true;
+	const showRewards = $derived(controls.chartData === 'rewards');
+	$effect(() => {
+		if (showRewards && !rewardData && !rewardsLoading && !rewardsError) void loadRewards();
+	});
+	let savedViews = $state(untrack(() => readSavedViews(storage)));
+	let viewName = $state('');
+	let viewError = $state('');
+	let savedViewsOpen = $state(false);
+	function saveView(event: SubmitEvent) {
+		event.preventDefault();
+		const name = viewName.trim();
+		if (!name) return;
+		const exists = savedViews.some((view) => view.name.toLowerCase() === name.toLowerCase());
+		if (exists) {
+			viewError = 'A view already has that name.';
+			return;
 		}
+		const { hideAmounts: _privacy, ...filters } = $state.snapshot(viewState);
+		storeViews([...savedViews, { name, filters }]);
+	}
+	function storeViews(next: SavedView[]) {
+		if (!writeSavedViews(storage, next)) {
+			viewError = 'This browser could not save your views.';
+			return;
+		}
+		savedViews = next;
+		viewError = '';
+		viewName = '';
+	}
+	function applyView(saved: SavedView) {
+		const filters = { ...saved.filters, hideAmounts: controls.hideAmounts };
+		controls = dashboardControls(
+			readControls({ getItem: () => JSON.stringify(filters) }, minDate, maxDate)
+		);
+		savedViewsOpen = false;
 	}
 	const range = $derived(
 		controls.activePreset
 			? getPresetRange(controls.activePreset, minDate, maxDate)
 			: clampRange(controls.dateStart, controls.dateEnd, minDate, maxDate)
 	);
-	const viewState = $derived({ ...controls, dateStart: range.start, dateEnd: range.end });
+	const viewState = $derived({
+		...controls,
+		measure:
+			controls.groupBy === 'category' || controls.groupBy === 'trip'
+				? ('activity' as const)
+				: ('balances' as const),
+		flows: ['spending', 'income'] as Controls['flows'],
+		dateStart: range.start,
+		dateEnd: range.end
+	});
 	const view = $derived(
 		buildView(
 			data.txns,
@@ -246,18 +285,6 @@
 		return v && valuationLabel(v, viewState.dateEnd);
 	}
 	const groupBy = $derived(controls.groupBy);
-	const statementCardIds = $derived(
-		data.accounts
-			.filter(
-				(account) =>
-					account.type === 'credit_card' &&
-					view.accountIds.includes(account.id) &&
-					(groupBy === 'category' ||
-						groupBy === 'trip' ||
-						!view.hidden.includes(accountGroup(account, groupBy)))
-			)
-			.map((account) => account.id)
-	);
 	const groupKeys = (list: Account[]) =>
 		[...list].sort((a, b) => a.id.localeCompare(b.id)).map((a) => accountGroup(a, groupBy));
 	// Assets slot after every existing key so adding one never repaints another series.
@@ -288,15 +315,13 @@
 		const category = categories.find((c) => c.name === name);
 		if (category) controls.categoryNode = category.id;
 	}
-	const measure = $derived(measureOf(controls));
 	const totals = $derived(totalLabels(view.isFlow, controls.bucket));
-	const accountsFilter = $derived(accountFilter(controls));
-	const MEASURES = [
-		{ value: 'balances', label: 'Balances', icon: IconWallet },
-		{ value: 'net', label: 'Net flow', icon: IconArrowsDownUp },
-		{ value: 'spending', label: 'Spending', icon: IconReceipt },
-		{ value: 'income', label: 'Income', icon: IconCoin }
-	] as const;
+	const accountStatus = $derived(
+		controls.accountStatuses.length === 1 ? controls.accountStatuses[0] : 'all'
+	);
+	const accountStatusLabel = $derived(
+		accountStatus === 'all' ? 'All accounts' : `${STATUS_LABELS[accountStatus]} accounts`
+	);
 	const VIEWS = [
 		{ value: 'bar', label: 'Bars', icon: IconChartBar },
 		{ value: 'area', label: 'Area', icon: IconChartAreaFilled },
@@ -322,7 +347,6 @@
 	const filterKeys = $derived(
 		view.keys.filter((k) => labelFor(k).toLocaleLowerCase().includes(search.toLocaleLowerCase()))
 	);
-	const selectedPoints = $derived(pointsAt(data.points, viewState.dateEnd));
 	let refreshing = $state(false);
 	let refreshError = $state('');
 
@@ -410,13 +434,23 @@
 	}
 	const money = (v: number): string => formatMoney(v, controls.hideAmounts);
 	const coverageText = (c: AccountCoverage) => formatCoverage(c, controls.hideAmounts);
-	const selectedCoverage = $derived(
-		data.coverage.filter((c) => view.accountIds.includes(c.account_id))
+	const reviews = $derived(
+		data.coverage
+			.map((coverage) => ({
+				...coverage,
+				name:
+					accounts.find((account) => account.id === coverage.account_id)?.name ??
+					coverage.account_id,
+				timestamp: coverage.asOf ? Date.parse(coverage.asOf) : -Infinity
+			}))
+			.sort((a, b) => b.timestamp - a.timestamp || a.name.localeCompare(b.name))
 	);
-	const incomplete = $derived(
-		selectedCoverage.some((c) => c.status !== 'verified' || (c.basis !== 'money' && !c.valuedAsOf))
-	);
+	const lastReview = $derived(reviews[0]?.asOf?.slice(0, 10));
 	async function refresh(): Promise<void> {
+		if (showRewards) {
+			await loadRewards(true);
+			return;
+		}
 		if (controls.groupBy === 'trip') void loadTrips(true);
 		refreshing = true;
 		refreshError = '';
@@ -437,12 +471,13 @@
 		writeControls(storage, viewState);
 	});
 	onMount(() => {
-		void loadQuestions();
 		void loadMarkers().catch(() => {
 			markersError = 'Markers are unavailable. Financial data is still shown.';
 		});
 		const url = new URL(window.location.href);
-		url.search = clearControlParams(url.searchParams).toString();
+		const searchParams = clearControlParams(url.searchParams);
+		searchParams.delete('chartData');
+		url.search = searchParams.toString();
 		if (url.href !== window.location.href)
 			window.history.replaceState(window.history.state, '', url);
 	});
@@ -450,81 +485,90 @@
 
 <Seo title="networth" description="Money over time, across every account." />
 
+{#snippet chartRange()}
+	<RangeSlider
+		min={minDate}
+		max={maxDate}
+		start={viewState.dateStart}
+		end={viewState.dateEnd}
+		onchange={setDates}
+	/>
+{/snippet}
+
 <main class="mx-auto flex max-w-7xl flex-col gap-4 p-4 sm:p-6">
 	<header class="flex flex-wrap items-end justify-between gap-2">
 		<div>
 			<h1 class="text-lg font-semibold tracking-tight">networth</h1>
-			<p class="text-sm text-muted-foreground">Money over time, across every account</p>
+			<Popover.Root>
+				<Popover.Trigger>
+					{#snippet child({ props })}
+						<Button
+							{...props}
+							variant="ghost"
+							class="h-8 px-0 text-xs font-normal text-muted-foreground"
+							aria-label={lastReview ? `Last updated ${lastReview}` : 'Last updated unavailable'}
+						>
+							{lastReview
+								? `Last updated ${lastReview}`
+								: 'Last updated unavailable'}<IconChevronDown size={14} aria-hidden="true" />
+						</Button>
+					{/snippet}
+				</Popover.Trigger>
+				<Popover.Content align="start" class="w-96 max-w-[calc(100vw-2rem)] p-3">
+					<h2 class="mb-2 text-sm font-medium">Finance review by account</h2>
+					{#if reviews.length}
+						<ul class="max-h-64 divide-y overflow-y-auto text-sm" aria-label="Account review dates">
+							{#each reviews as review (review.account_id)}
+								<li class="flex items-baseline justify-between gap-3 py-2">
+									<span class="min-w-0 wrap-anywhere">{review.name}</span>
+									<span class="shrink-0 text-xs text-muted-foreground"
+										>{review.asOf?.slice(0, 10) ?? 'No review date'}</span
+									>
+								</li>
+							{/each}
+						</ul>
+					{:else}<p class="text-sm text-muted-foreground">No account reviews available.</p>{/if}
+				</Popover.Content>
+			</Popover.Root>
 		</div>
-		<div class="sm:text-right">
-			<div
-				class="text-2xl font-semibold tabular-nums"
-				title={view.isFlow
-					? 'Sum of the visible categorized amounts in this date range, using your shares and excluding internal transfers.'
-					: 'Sum of the visible verified transaction ledgers and refundable deposits. Credit-card debt subtracts from the subtotal.'}
-			>
-				{view.categoryExclusionUnavailable ||
-				(!view.isFlow && !view.summary.some((row) => row.value !== null))
-					? 'Unavailable'
-					: money(view.total)}
-			</div>
-			<div class="flex items-center gap-1.5 text-xs text-muted-foreground sm:justify-end">
-				{view.title}
-				{view.cumulative && !view.isFlow
-					? `as of ${viewState.dateEnd}`
-					: `${viewState.dateStart} to ${viewState.dateEnd}`}
-			</div>
-			<details
-				class="mt-1"
-				ontoggle={(event) => {
-					if (event.currentTarget.open) statementReturnRequested = true;
-				}}
-			>
-				<summary class="min-h-9 cursor-pointer py-2 text-xs font-medium">
-					Statement reward return
-				</summary>
-				{#if statementReturnRequested}
-					<StatementReturn
-						dateStart={viewState.dateStart}
-						dateEnd={viewState.dateEnd}
-						cardIds={statementCardIds}
-						cardLabel={(id) => {
-							const card = data.accounts.find((account) => account.id === id);
-							return card ? accountLabel(card, viewState.dateStart, viewState.dateEnd) : 'Card';
-						}}
-						hideAmounts={controls.hideAmounts}
-					/>
-				{/if}
-			</details>
-		</div>
+		{#if !showRewards}<div class="sm:text-right">
+				<div
+					class="text-2xl font-semibold tabular-nums"
+					title={view.isFlow
+						? 'Sum of the visible categorized amounts in this date range, using your shares and excluding internal transfers.'
+						: 'Sum of the visible verified transaction ledgers and refundable deposits. Credit-card debt subtracts from the subtotal.'}
+				>
+					{view.categoryExclusionUnavailable ||
+					(!view.isFlow && !view.summary.some((row) => row.value !== null))
+						? 'Unavailable'
+						: money(view.total)}
+				</div>
+				<div class="flex items-center gap-1.5 text-xs text-muted-foreground sm:justify-end">
+					{view.title}
+					{view.cumulative && !view.isFlow
+						? `as of ${viewState.dateEnd}`
+						: `${viewState.dateStart} to ${viewState.dateEnd}`}
+				</div>
+			</div>{/if}
 	</header>
 	{#if data.savedAt}<p class="text-xs text-muted-foreground" role="status">
 			Showing saved data from {new Date(data.savedAt).toLocaleString()}.
 			<a href="/?online=1" data-sveltekit-reload class="underline">Reconnect</a>
 		</p>{/if}
 
-	<div class="flex flex-wrap items-center justify-between gap-2">
-		<nav aria-label="Pages" class="flex flex-wrap gap-1">
-			<Button href="/rewards" variant="ghost" class="min-h-9"><IconGift size={16} />Rewards</Button>
-			<Button href="/investments" variant="ghost" class="min-h-9"
-				><IconChartLine size={16} />Investments</Button
-			>
-			<Button href="/benefits" variant="ghost" class="min-h-9"
-				><IconHeartHandshake size={16} />Benefits</Button
-			>
-		</nav>
+	<div class="flex flex-wrap items-center justify-end gap-2">
 		<div class="flex flex-wrap gap-2">
-			<Button
-				variant="outline"
-				class="min-h-9"
-				disabled={controls.hideAmounts || !markersLoaded}
-				title={controls.hideAmounts
-					? 'Show amounts to edit marker text'
-					: markersLoaded
-						? 'Add or edit event markers'
-						: 'Loading markers'}
-				onclick={() => (markersOpen = true)}><IconFlag size={16} />Markers</Button
-			>
+			{#if !showRewards}<Button
+					variant="outline"
+					class="min-h-9"
+					disabled={controls.hideAmounts || !markersLoaded}
+					title={controls.hideAmounts
+						? 'Show amounts to edit marker text'
+						: markersLoaded
+							? 'Add or edit event markers'
+							: 'Loading markers'}
+					onclick={() => (markersOpen = true)}><IconFlag size={16} />Markers</Button
+				>{/if}
 			<Button
 				variant="outline"
 				class="min-h-9"
@@ -541,110 +585,29 @@
 				class="min-h-9"
 				title="Reload the latest data from the hub; this does not start a bank sync"
 				onclick={refresh}
-				disabled={refreshing}
-				><IconRefresh size={16} class={refreshing ? 'animate-spin' : ''} />{refreshing
-					? 'Refreshing'
-					: 'Refresh'}</Button
+				disabled={refreshing || rewardsLoading}
+				><IconRefresh
+					size={16}
+					class={refreshing || rewardsLoading ? 'animate-spin' : ''}
+				/>{refreshing || rewardsLoading ? 'Refreshing' : 'Refresh'}</Button
 			>
 		</div>
 	</div>
 	{#if refreshError}<p class="text-sm text-destructive" role="alert">{refreshError}</p>{/if}
 
-	{#if questions.length}
-		<div class="flex flex-wrap items-center gap-2">
-			<Select.Root
-				type="single"
-				value={activeQuestion?.id ?? ''}
-				onValueChange={(id) => {
-					const question = questions.find((q) => q.id === id);
-					if (!question) return;
-					if (!question.runway) controls = applyQuestionPreset(question, controls);
-					selectedQuestion = question.id;
-				}}
-			>
-				<Select.Trigger class="min-h-9" aria-label="Saved question">
-					{activeQuestion?.name ?? (selectedQuestion ? 'Custom' : 'Choose a question')}
-				</Select.Trigger>
-				<Select.Content>
-					{#each questions as question (question.id)}
-						<Select.Item value={question.id} label={question.name}>{question.name}</Select.Item>
-					{/each}
-				</Select.Content>
-			</Select.Root>
-			<Popover.Root>
-				<Popover.Trigger>
-					{#snippet child({ props })}
-						<Button {...props} variant="outline" size="icon-lg" aria-label="About saved questions">
-							<IconInfoCircle aria-hidden="true" />
-						</Button>
-					{/snippet}
-				</Popover.Trigger>
-				<Popover.Content
-					role="dialog"
-					aria-labelledby="saved-question-help-title"
-					class="max-h-(--bits-popover-content-available-height) w-80 max-w-[calc(100vw-1rem)] p-3"
-				>
-					<div class="flex items-center justify-between gap-2">
-						<h2 id="saved-question-help-title" class="font-medium">About saved questions</h2>
-						<Popover.Close>
-							{#snippet child({ props })}
-								<Button {...props} variant="ghost" size="sm">Close</Button>
-							{/snippet}
-						</Popover.Close>
-					</div>
-					<!-- svelte-ignore a11y_no_noninteractive_tabindex (keyboard access to the scroll area) -->
-					<dl
-						tabindex="0"
-						class="focus-visible:outline-ring min-h-0 space-y-3 overflow-y-auto wrap-anywhere"
-					>
-						{#each questions as question (question.id)}
-							<div>
-								<dt class="font-medium">{question.name}</dt>
-								<dd class="text-muted-foreground">
-									{question.description.trim() || 'No description provided.'}
-								</dd>
-							</div>
-						{/each}
-					</dl>
-				</Popover.Content>
-			</Popover.Root>
-		</div>
-	{:else if questionError}
-		<p class="text-xs text-muted-foreground">
-			Saved questions are unavailable.
-			<button class="underline" onclick={loadQuestions}>Retry</button>
-		</p>
-	{/if}
-
-	{#if activeQuestion?.runway}
-		{#key activeQuestion.id}
-			<RunwayDetails
-				estate={data}
-				preset={activeQuestion.runway}
-				hideAmounts={controls.hideAmounts}
-			/>
-		{/key}
-	{/if}
-
 	<div class="flex flex-wrap items-center gap-2" role="group" aria-label="Chart controls">
-		<Select.Root
-			type="single"
-			value={measure}
-			onValueChange={(v) => Object.assign(controls, setMeasure(controls, v as Measure))}
-		>
-			<Select.Trigger class="min-h-9" aria-label="Measure">
-				{@const M = MEASURES.find((m) => m.value === measure) ?? MEASURES[0]}
-				<M.icon size={16} class="text-muted-foreground" />{M.label}
+		<Select.Root type="single" bind:value={controls.chartData}>
+			<Select.Trigger class="min-h-9" aria-label="Chart data">
+				{#if showRewards}<IconGift size={16} class="text-muted-foreground" />Rewards{:else}<IconCash
+						size={16}
+						class="text-muted-foreground"
+					/>Money{/if}
 			</Select.Trigger>
 			<Select.Content>
-				{#each MEASURES as m (m.value)}
-					<Select.Item value={m.value} label={m.label}
-						><m.icon size={16} class="text-muted-foreground" />{m.label}</Select.Item
-					>
-				{/each}
+				<Select.Item value="money" label="Money" />
+				<Select.Item value="rewards" label="Rewards" />
 			</Select.Content>
 		</Select.Root>
-
 		<Select.Root
 			type="single"
 			value={controls.activePreset}
@@ -663,7 +626,7 @@
 
 		<Select.Root
 			type="single"
-			disabled={controls.presentation === 'overview'}
+			disabled={!showRewards && controls.presentation === 'overview'}
 			value={controls.bucket}
 			onValueChange={(v) => (controls.bucket = v as Bucket)}
 		>
@@ -678,554 +641,455 @@
 			</Select.Content>
 		</Select.Root>
 
-		<Select.Root
-			type="single"
-			value={groupBy}
-			onValueChange={(v) => {
-				controls.groupBy = v as GroupBy;
-				// Categories group flows only: balances have no category.
-				if (v === 'category' || v === 'trip') controls.measure = 'activity';
-			}}
-		>
-			<Select.Trigger class="min-h-9" aria-label="Group by">
-				<IconStack2 size={16} class="text-muted-foreground" />
-				{GROUP_LABELS[groupBy]}
-			</Select.Trigger>
-			<Select.Content>
-				{#each Object.entries(GROUP_LABELS) as [value, label] (value)}
-					<Select.Item {value} {label} />
-				{/each}
-			</Select.Content>
-		</Select.Root>
-
-		<Select.Root
-			type="single"
-			value={controls.presentation === 'overview' ? 'overview' : controls.kind}
-			onValueChange={(v) => {
-				controls.presentation = v === 'overview' ? 'overview' : 'chart';
-				if (v !== 'overview') controls.kind = v as Controls['kind'];
-			}}
-		>
-			<Select.Trigger class="min-h-9" aria-label="View">
-				{@const V =
-					VIEWS.find(
-						(x) => x.value === (controls.presentation === 'overview' ? 'overview' : controls.kind)
-					) ?? VIEWS[0]}
-				<V.icon size={16} class="text-muted-foreground" />{V.label}
-			</Select.Trigger>
-			<Select.Content>
-				{#each VIEWS as v (v.value)}
-					{#if v.value === 'overview'}<Select.Separator />{/if}
-					<Select.Item value={v.value} label={v.label}
-						><v.icon size={16} class="text-muted-foreground" />{v.label}</Select.Item
-					>
-				{/each}
-			</Select.Content>
-		</Select.Root>
-
-		<Select.Root
-			type="single"
-			disabled={controls.presentation === 'overview'}
-			value={view.cumulative ? 'cumulative' : 'bucket'}
-			onValueChange={(v) => (controls.cumulativeChoice = v === 'cumulative')}
-		>
-			<Select.Trigger class="min-h-9" aria-label="Per bucket or running total">
-				<IconSum size={16} class="text-muted-foreground" />
-				{view.cumulative ? totals.cumulative : totals.bucket}
-			</Select.Trigger>
-			<Select.Content>
-				<Select.Item value="bucket" label={totals.bucket} />
-				<Select.Item value="cumulative" label={totals.cumulative} />
-			</Select.Content>
-		</Select.Root>
-
-		<TransactionFilter bind:filter={controls.txnFilter} disabled={!view.isFlow} />
-
-		<Button
-			variant={controls.showAverage ? 'default' : 'outline'}
-			disabled={controls.presentation === 'overview' || controls.kind !== 'bar'}
-			aria-label="14-day average"
-			aria-pressed={controls.showAverage}
-			title="Trailing 14 calendar days of visible series. Flows scale to the selected days in each bucket; running totals retain this range's baseline. Unavailable observations remain gaps."
-			onclick={() => (controls.showAverage = !controls.showAverage)}
-			><IconChartLine size={16} />14-day average</Button
-		>
-
-		<DropdownMenu.Root>
-			<DropdownMenu.Trigger>
+		<Popover.Root bind:open={savedViewsOpen}>
+			<Popover.Trigger>
 				{#snippet child({ props })}
-					<Button
-						{...props}
-						variant={accountsFilter.narrowed ? 'default' : 'outline'}
-						size="sm"
-						class="min-h-9 max-w-72 font-normal"
-						aria-label={`Accounts: ${accountsFilter.label}`}
-						title={accountsFilter.label}
+					<Button {...props} variant="outline" class="min-h-9"
+						><IconLayoutGrid size={16} class="text-muted-foreground" />Saved views<IconChevronDown
+							size={16}
+							class="text-muted-foreground"
+						/></Button
 					>
-						<IconBuildingBank
-							size={16}
-							class={accountsFilter.narrowed ? '' : 'text-muted-foreground'}
-						/>
-						<span class="truncate">{accountsFilter.label}</span>
-						<IconChevronDown
-							size={16}
-							class={accountsFilter.narrowed ? '' : 'text-muted-foreground'}
-						/>
-					</Button>
 				{/snippet}
-			</DropdownMenu.Trigger>
-			<DropdownMenu.Content class="max-h-96 w-72 overflow-y-auto">
-				<DropdownMenu.Label>Status</DropdownMenu.Label>
-				{#each ACCOUNT_STATUSES as status (status)}
-					<DropdownMenu.CheckboxItem
-						checked={controls.accountStatuses.includes(status)}
-						closeOnSelect={false}
-						onCheckedChange={() =>
-							(controls.accountStatuses = toggleChoice(
-								controls.accountStatuses,
-								status,
-								ACCOUNT_STATUSES
-							))}>{STATUS_LABELS[status]}</DropdownMenu.CheckboxItem
-					>
-				{/each}
-				<DropdownMenu.Separator />
-				<DropdownMenu.Label>Asset class</DropdownMenu.Label>
-				{#each ASSET_CLASSES as asset (asset)}
-					<DropdownMenu.CheckboxItem
-						checked={controls.assetClassFilter.includes(asset)}
-						closeOnSelect={false}
-						aria-label={asset === 'investments' ? CLASS_LABELS[asset] : undefined}
-						aria-describedby={asset === 'investments' ? 'investments-description' : undefined}
-						textValue={CLASS_LABELS[asset]}
-						onCheckedChange={() =>
-							(controls.assetClassFilter = toggleChoice(
-								controls.assetClassFilter,
-								asset,
-								ASSET_CLASSES
-							))}
-					>
-						<span>
-							{CLASS_LABELS[asset]}
-							{#if asset === 'investments'}
-								<span id="investments-description" class="block text-xs text-muted-foreground">
-									Brokerage, IRA, and 401(k) accounts. Balances use available market values. Missing
-									values appear as gaps.
-								</span>
-							{/if}
-						</span>
-					</DropdownMenu.CheckboxItem>
-				{/each}
-				<DropdownMenu.Separator />
-				<DropdownMenu.Label>Source</DropdownMenu.Label>
-				{#each BALANCE_SOURCES as source (source)}
-					<DropdownMenu.CheckboxItem
-						checked={controls.balanceSources.includes(source)}
-						closeOnSelect={false}
-						onCheckedChange={() =>
-							(controls.balanceSources = toggleChoice(
-								controls.balanceSources,
-								source,
-								BALANCE_SOURCES
-							))}>{SOURCE_LABELS[source]}</DropdownMenu.CheckboxItem
-					>
-				{/each}
-				{#if accountsFilter.narrowed}
-					<DropdownMenu.Separator />
-					<DropdownMenu.Item
-						onclick={() => {
-							controls.accountStatuses = [...ACCOUNT_STATUSES];
-							controls.assetClassFilter = [...ASSET_CLASSES];
-							controls.balanceSources = [...BALANCE_SOURCES];
-						}}>Show all</DropdownMenu.Item
-					>
+			</Popover.Trigger>
+			<Popover.Content align="start" class="w-80 max-w-[calc(100vw-2rem)] space-y-3">
+				{#if savedViews.length}
+					<ul class="max-h-48 space-y-1 overflow-y-auto" aria-label="Saved views">
+						{#each savedViews as saved (saved.name)}
+							<li class="flex items-center gap-1">
+								<Button
+									variant="ghost"
+									class="min-w-0 flex-1 justify-start"
+									onclick={() => applyView(saved)}
+									><span class="truncate">{saved.name}</span></Button
+								>
+								<Button
+									variant="ghost"
+									size="icon"
+									aria-label={`Delete view ${saved.name}`}
+									onclick={() =>
+										storeViews(savedViews.filter((entry) => entry.name !== saved.name))}
+									><IconX size={16} /></Button
+								>
+							</li>
+						{/each}
+					</ul>
 				{/if}
-				<p class="px-2 py-1 text-xs text-muted-foreground">
-					Cash includes balances outside investment accounts, net of credit-card debt. Deposits are
-					refundable principal someone else holds; they count in net worth but are not spendable.
-					Wallets & rewards include stored-value balances, points and spending paid by rewards or
-					benefits.
-				</p>
-			</DropdownMenu.Content>
-		</DropdownMenu.Root>
+				<form onsubmit={saveView} class="flex gap-2">
+					<Input
+						bind:value={viewName}
+						maxlength={60}
+						aria-label="View name"
+						placeholder="Name current view"
+						required
+						oninput={() => (viewError = '')}
+					/>
+					<Button type="submit" disabled={!viewName.trim()}>Save</Button>
+				</form>
+				{#if viewError}<p class="text-xs text-destructive" role="alert">{viewError}</p>{/if}
+			</Popover.Content>
+		</Popover.Root>
 
-		<DropdownMenu.Root>
-			<DropdownMenu.Trigger>
-				{#snippet child({ props })}
-					<Button
-						{...props}
-						variant={excluded.length ? 'default' : 'outline'}
-						size="sm"
-						class="min-h-9 font-normal"
-						aria-label="Series"
-					>
-						<IconFilter size={16} class={excluded.length ? '' : 'text-muted-foreground'} />
-						{excluded.length === 0 ? 'All series' : `Hiding ${excluded.length}`}
-						<IconChevronDown size={16} class={excluded.length ? '' : 'text-muted-foreground'} />
-					</Button>
-				{/snippet}
-			</DropdownMenu.Trigger>
-			<DropdownMenu.Content class="max-h-96 w-64 overflow-y-auto">
-				<div class="sticky top-0 z-10 bg-popover pb-2">
-					<Input bind:value={search} aria-label="Search series" placeholder="Search series" />
-				</div>
-				{#each filterKeys as key (key)}
-					{@const label = labelFor(key)}
-					{@const friendPaid = key === FRIEND_PAID && groupBy !== 'category' && groupBy !== 'trip'}
-					<DropdownMenu.CheckboxItem
-						checked={!excluded.includes(key)}
-						disabled={!view.applicable.includes(key)}
-						closeOnSelect={false}
-						aria-label={friendPaid ? label : undefined}
-						aria-describedby={friendPaid ? 'friend-paid-description' : undefined}
-						textValue={label}
-						onCheckedChange={() => toggleSeries(key)}
-					>
-						{#if iconFor(key)}<span
-								class="series-icon mr-1.5"
-								style:mask-image={`url("${iconFor(key)}")`}
-								aria-hidden="true"
-							></span>{:else}{@const Icon = iconComponent(key)}<Icon
-								size={16}
-								class="mr-1.5"
-							/>{/if}
-						<span>
-							{label}
-							{#if friendPaid}
-								<span id="friend-paid-description" class="block text-xs text-muted-foreground">
-									Your share of an expense someone else paid, with no linked account transaction.
-									Points-paid and Benefit-paid spending have their own series.
-								</span>
-							{/if}
-						</span>
-					</DropdownMenu.CheckboxItem>
-				{/each}
-				{#if excluded.length > 0}
-					<DropdownMenu.Separator />
-					<DropdownMenu.Item
-						onclick={() => (controls.hidden = { ...controls.hidden, [groupBy]: [] })}
-						>Show all</DropdownMenu.Item
-					>
-				{/if}
-			</DropdownMenu.Content>
-		</DropdownMenu.Root>
+		{#if !showRewards}
+			<Select.Root
+				type="single"
+				value={groupBy}
+				onValueChange={(v) => {
+					controls.groupBy = v as GroupBy;
+				}}
+			>
+				<Select.Trigger class="min-h-9" aria-label="Group by">
+					<IconStack2 size={16} class="text-muted-foreground" />
+					{GROUP_LABELS[groupBy]}
+				</Select.Trigger>
+				<Select.Content>
+					{#each Object.entries(GROUP_LABELS) as [value, label] (value)}
+						<Select.Item {value} {label} />
+					{/each}
+				</Select.Content>
+			</Select.Root>
+
+			<Select.Root
+				type="single"
+				value={controls.presentation === 'overview' ? 'overview' : controls.kind}
+				onValueChange={(v) => {
+					controls.presentation = v === 'overview' ? 'overview' : 'chart';
+					if (v !== 'overview') controls.kind = v as Controls['kind'];
+				}}
+			>
+				<Select.Trigger class="min-h-9" aria-label="View">
+					{@const V =
+						VIEWS.find(
+							(x) => x.value === (controls.presentation === 'overview' ? 'overview' : controls.kind)
+						) ?? VIEWS[0]}
+					<V.icon size={16} class="text-muted-foreground" />{V.label}
+				</Select.Trigger>
+				<Select.Content>
+					{#each VIEWS as v (v.value)}
+						{#if v.value === 'overview'}<Select.Separator />{/if}
+						<Select.Item value={v.value} label={v.label}
+							><v.icon size={16} class="text-muted-foreground" />{v.label}</Select.Item
+						>
+					{/each}
+				</Select.Content>
+			</Select.Root>
+
+			<Select.Root
+				type="single"
+				disabled={controls.presentation === 'overview'}
+				value={view.cumulative ? 'cumulative' : 'bucket'}
+				onValueChange={(v) => (controls.cumulativeChoice = v === 'cumulative')}
+			>
+				<Select.Trigger class="min-h-9" aria-label="Per bucket or running total">
+					<IconSum size={16} class="text-muted-foreground" />
+					{view.cumulative ? totals.cumulative : totals.bucket}
+				</Select.Trigger>
+				<Select.Content>
+					<Select.Item value="bucket" label={totals.bucket} />
+					<Select.Item value="cumulative" label={totals.cumulative} />
+				</Select.Content>
+			</Select.Root>
+
+			<TransactionFilter bind:filter={controls.txnFilter} disabled={!view.isFlow} />
+
+			<Button
+				variant={controls.showAverage ? 'default' : 'outline'}
+				disabled={controls.presentation === 'overview' || controls.kind !== 'bar'}
+				aria-label="14-day average"
+				aria-pressed={controls.showAverage}
+				title="Trailing 14 calendar days of visible series. Flows scale to the selected days in each bucket; running totals retain this range's baseline. Unavailable observations remain gaps."
+				onclick={() => (controls.showAverage = !controls.showAverage)}
+				><IconChartLine size={16} />14-day average</Button
+			>
+
+			<Select.Root
+				type="single"
+				value={accountStatus}
+				onValueChange={(value) => {
+					controls.accountStatuses =
+						value === 'open' || value === 'closed' ? [value] : [...ACCOUNT_STATUSES];
+				}}
+			>
+				<Select.Trigger class="min-h-9" aria-label="Accounts">
+					<IconBuildingBank size={16} class="text-muted-foreground" />{accountStatusLabel}
+				</Select.Trigger>
+				<Select.Content>
+					<Select.Item value="all" label="All accounts" />
+					<Select.Item value="open" label="Open accounts" />
+					<Select.Item value="closed" label="Closed accounts" />
+				</Select.Content>
+			</Select.Root>
+
+			<DropdownMenu.Root>
+				<DropdownMenu.Trigger>
+					{#snippet child({ props })}
+						<Button
+							{...props}
+							variant={excluded.length ? 'default' : 'outline'}
+							size="sm"
+							class="min-h-9 font-normal"
+							aria-label="Series"
+						>
+							<IconFilter size={16} class={excluded.length ? '' : 'text-muted-foreground'} />
+							{excluded.length === 0 ? 'All series' : `Hiding ${excluded.length}`}
+							<IconChevronDown size={16} class={excluded.length ? '' : 'text-muted-foreground'} />
+						</Button>
+					{/snippet}
+				</DropdownMenu.Trigger>
+				<DropdownMenu.Content class="max-h-96 w-64 overflow-y-auto">
+					<div class="sticky top-0 z-10 bg-popover pb-2">
+						<Input bind:value={search} aria-label="Search series" placeholder="Search series" />
+					</div>
+					{#each filterKeys as key (key)}
+						{@const label = labelFor(key)}
+						{@const friendPaid =
+							key === FRIEND_PAID && groupBy !== 'category' && groupBy !== 'trip'}
+						<DropdownMenu.CheckboxItem
+							checked={!excluded.includes(key)}
+							disabled={!view.applicable.includes(key)}
+							closeOnSelect={false}
+							aria-label={friendPaid ? label : undefined}
+							aria-describedby={friendPaid ? 'friend-paid-description' : undefined}
+							textValue={label}
+							onCheckedChange={() => toggleSeries(key)}
+						>
+							{#if iconFor(key)}<span
+									class="series-icon mr-1.5"
+									style:mask-image={`url("${iconFor(key)}")`}
+									aria-hidden="true"
+								></span>{:else}{@const Icon = iconComponent(key)}<Icon
+									size={16}
+									class="mr-1.5"
+								/>{/if}
+							<span>
+								{label}
+								{#if friendPaid}
+									<span id="friend-paid-description" class="block text-xs text-muted-foreground">
+										Your share of an expense someone else paid, with no linked account transaction.
+										Points-paid and Benefit-paid spending have their own series.
+									</span>
+								{/if}
+							</span>
+						</DropdownMenu.CheckboxItem>
+					{/each}
+					{#if excluded.length > 0}
+						<DropdownMenu.Separator />
+						<DropdownMenu.Item
+							onclick={() => (controls.hidden = { ...controls.hidden, [groupBy]: [] })}
+							>Show all</DropdownMenu.Item
+						>
+					{/if}
+				</DropdownMenu.Content>
+			</DropdownMenu.Root>
+		{/if}
 	</div>
 
-	{#if view.excludedCategory || view.categoryExclusionUnavailable}
-		<Button
-			variant="outline"
-			size="sm"
-			class="min-h-9"
-			onclick={() => (controls.excludedCategoryId = undefined)}
-		>
-			Clear category exclusion
-		</Button>
-	{/if}
-
-	<RangeSlider
-		min={minDate}
-		max={maxDate}
-		start={viewState.dateStart}
-		end={viewState.dateEnd}
-		onchange={setDates}
-	/>
-	{#if groupBy === 'category' && drillPath.length}
-		<nav aria-label="Category breadcrumb" class="flex flex-wrap items-center gap-1 text-sm">
+	{#if showRewards}
+		<RewardChart
+			data={rewardData}
+			loading={rewardsLoading}
+			failed={rewardsError}
+			dateStart={viewState.dateStart}
+			dateEnd={viewState.dateEnd}
+			bucket={controls.bucket}
+			hideAmounts={controls.hideAmounts}
+			bind:filters={controls.rewardFilters}
+			{chartRange}
+		/>
+	{:else}
+		{#if view.excludedCategory || view.categoryExclusionUnavailable}
 			<Button
 				variant="outline"
 				size="sm"
 				class="min-h-9"
-				onclick={() => (controls.categoryNode = drillPath.at(-2)?.id ?? '')}
-				><IconArrowLeft size={16} />Back</Button
+				onclick={() => (controls.excludedCategoryId = undefined)}
 			>
-			<button
-				type="button"
-				class="min-h-9 rounded px-1.5 text-muted-foreground hover:text-foreground"
-				onclick={() => (controls.categoryNode = '')}>All categories</button
-			>
-			{#each drillPath as crumb, i (crumb.id)}
-				<IconChevronRight size={14} class="text-muted-foreground" aria-hidden="true" />
-				{#if i === drillPath.length - 1}
-					<span class="px-1.5 font-medium" aria-current="page">{crumb.name}</span>
-				{:else}
-					<button
-						type="button"
-						class="min-h-9 rounded px-1.5 text-muted-foreground hover:text-foreground"
-						onclick={() => (controls.categoryNode = crumb.id)}>{crumb.name}</button
-					>
-				{/if}
-			{/each}
-		</nav>
-	{/if}
-	{#if view.categoryExclusionUnavailable}
-		<p class="text-sm text-muted-foreground" role="status">
-			The excluded category is unavailable in the spending catalog.
-		</p>
-	{:else if controls.presentation === 'overview'}
-		<section
-			aria-label={view.title}
-			class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"
-		>
-			{#each view.summary as row (row.key)}
-				{@const account =
-					groupBy === 'account' ? accounts.find((a) => a.id === row.key) : undefined}
-				{@const coverage = account
-					? data.coverage.find((c) => c.account_id === account.id)
-					: undefined}
-				<article
-					class="flex min-w-0 flex-col gap-1 rounded-md border p-2"
-					class:opacity-60={row.value === null && view.isFlow}
-					title={row.value === null && !view.isFlow
-						? coverage
-							? coverageText(coverage).details
-							: undefined
-						: undefined}
+				Clear category exclusion
+			</Button>
+		{/if}
+
+		{@render chartRange()}
+		{#if groupBy === 'category' && drillPath.length}
+			<nav aria-label="Category breadcrumb" class="flex flex-wrap items-center gap-1 text-sm">
+				<Button
+					variant="outline"
+					size="sm"
+					class="min-h-9"
+					onclick={() => (controls.categoryNode = drillPath.at(-2)?.id ?? '')}
+					><IconArrowLeft size={16} />Back</Button
 				>
-					<div class="flex items-start gap-2 text-xs">
-						{#if iconFor(row.key) && (groupBy === 'account' || groupBy === 'bank')}<img
-								src={iconFor(row.key)}
-								alt=""
-								class="size-5 shrink-0 rounded-sm bg-white p-0.5"
-							/>
-						{:else if iconFor(row.key)}<span
-								class="series-icon mt-0.5 shrink-0"
-								style:mask-image={`url("${iconFor(row.key)}")`}
-								aria-hidden="true"
-							></span>{:else}{@const Icon = iconComponent(row.key)}<Icon
-								size={16}
-								class="shrink-0"
-							/>{/if}
-						<span class="break-words font-medium"
-							>{labelFor(
-								row.key,
-								view.isFlow ? viewState.dateStart : viewState.dateEnd,
-								viewState.dateEnd
-							)}</span
+				<button
+					type="button"
+					class="min-h-9 rounded px-1.5 text-muted-foreground hover:text-foreground"
+					onclick={() => (controls.categoryNode = '')}>All categories</button
+				>
+				{#each drillPath as crumb, i (crumb.id)}
+					<IconChevronRight size={14} class="text-muted-foreground" aria-hidden="true" />
+					{#if i === drillPath.length - 1}
+						<span class="px-1.5 font-medium" aria-current="page">{crumb.name}</span>
+					{:else}
+						<button
+							type="button"
+							class="min-h-9 rounded px-1.5 text-muted-foreground hover:text-foreground"
+							onclick={() => (controls.categoryNode = crumb.id)}>{crumb.name}</button
 						>
-						{#if view.drill.drillable.includes(row.key)}<button
-								type="button"
-								class="-m-2 ml-auto flex size-9 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground"
-								aria-label={`Show the ${labelFor(row.key)} breakdown`}
-								title={`Show the ${labelFor(row.key)} breakdown`}
-								onclick={() => drill(row.key)}><IconChevronRight size={16} /></button
-							>{/if}
-					</div>
-					<div class="text-lg font-semibold tabular-nums">
-						{row.value === null ? (view.isFlow ? money(0) : 'Unavailable') : money(row.value)}
-					</div>
-					<p class="text-xs text-muted-foreground">
-						{#if account?.closed}Closed ·
-						{/if}
-						{#if view.isFlow}{row.value === null ? 'No categorized activity' : view.title}
-						{:else if depositAsOf(row.key) !== undefined}Not spendable{depositAsOf(row.key)
-								? ` · as of ${depositAsOf(row.key)}`
-								: ''}
-						{:else if row.value === null}{coverage
-								? coverageText(coverage).label
-								: 'Not verified'}{#if coverage?.status === 'investment-unvalued' && coverage.reasons.length}{` · ${coverageText(coverage).details}`}{/if}
-						{:else if pricedAsOf(row.key)}{pricedAsOf(row.key)}
-						{:else if coverage?.asOf}Checked {coverage.asOf.slice(0, 10)}
-						{:else}Verified subtotal{/if}
-					</p>
-				</article>
-			{/each}
-		</section>
-	{:else}
-		<BalanceChart
-			data={view.data}
-			average={view.average}
-			averageLabel={view.cumulative
-				? view.isFlow
-					? 'Average running total'
-					: 'Average closing balance'
-				: `Average per ${controls.bucket}`}
-			markers={visibleMarkers(markers, viewState.dateStart, viewState.dateEnd)}
-			hideAmounts={controls.hideAmounts}
-			bucket={controls.bucket}
-			kind={controls.kind}
-			net={measure === 'net'}
-			{labelFor}
-			{iconFor}
-			{iconComponent}
-			legendKeys={view.keys}
-			slotFor={(key) => paletteKeys.indexOf(groupBy === 'category' ? ownerOf(key) : key)}
-			drillable={view.drill.drillable}
-			onDrill={drill}
-			hidden={view.hidden}
-			applicable={view.applicable}
-			onToggle={toggleSeries}
-		/>
-	{/if}
-	{#if !view.applicable.length}<p class="text-sm text-muted-foreground" role="status">
-			No matching data in this date range.
-		</p>{/if}
-
-	<details
-		id="benefits-details"
-		class="rounded-lg border px-3"
-		ontoggle={(event) => {
-			if (event.currentTarget.open) benefitsRequested = true;
-		}}
-	>
-		<summary class="min-h-9 cursor-pointer py-2 text-sm font-medium">Benefits</summary>
-		{#if benefitsRequested}
-			<div class="pb-3">
-				<BenefitDetails hideAmounts={controls.hideAmounts} />
-			</div>
-		{/if}
-	</details>
-	<details
-		id="investments-details"
-		class="rounded-lg border px-3"
-		ontoggle={(event) => {
-			if (event.currentTarget.open) investmentsRequested = true;
-		}}
-	>
-		<summary class="min-h-9 cursor-pointer py-2 text-sm font-medium">Investments</summary>
-		{#if investmentsRequested}
-			<div class="pb-3">
-				<InvestmentDetails hideAmounts={controls.hideAmounts} />
-			</div>
-		{/if}
-	</details>
-
-	{#if groupBy === 'trip'}
-		<p class="text-xs text-muted-foreground" role="status">
-			{tripLoading
-				? 'Loading trip information. Amounts remain in the total.'
-				: !tripData || tripData.unavailable
-					? 'Trip information is unavailable. Refresh to retry; amounts remain in the total.'
-					: 'Trip matching uses recorded dated trip claims. Unassigned entries have no match; overlapping or conflicting claims wait for review.'}
-		</p>
-		{#if tripSavedAt}<p class="text-xs text-muted-foreground">
-				Showing trip information saved {new Date(tripSavedAt).toLocaleString()}.
-			</p>{/if}
-		{#if tripReadFailed && tripData && !tripData.unavailable}<p
-				class="text-xs text-muted-foreground"
-				role="status"
-			>
-				Could not refresh trips. Previous trip information is still shown.
-			</p>{/if}
-		{#if view.tripReviews.length}
-			<details class="rounded-lg border p-3">
-				<summary class="cursor-pointer text-sm font-medium"
-					>Review {view.tripReviews.length} ambiguous {view.tripReviews.length === 1
-						? 'entry'
-						: 'entries'}</summary
-				>
-				<p class="mt-2 text-xs text-muted-foreground">
-					Each amount counts once in Ambiguous trips. Review the candidate trips and use the expense
-					reference when telling your agent the definitive trip.
-				</p>
-				<ul class="mt-3 divide-y">
-					{#each view.tripReviews as entry}
-						<li class="space-y-1 py-3 text-sm">
-							<div class="flex flex-wrap justify-between gap-2">
-								<span>{entry.date} · {entry.description}</span><span class="font-mono"
-									>{money(entry.amount)}</span
-								>
-							</div>
-							<p class="text-xs text-muted-foreground">
-								{entry.reason}: {entry.candidates.map((c) => c.name).join(', ')}
-							</p>
-							<p class="break-all text-xs text-muted-foreground">
-								Reference: <code>{entry.reference}</code>
-							</p>
-						</li>
-					{/each}
-				</ul>
-			</details>
-		{/if}
-		{#if view.staleTripAssignments.length}
-			<details class="rounded-lg border p-3">
-				<summary class="cursor-pointer text-sm font-medium"
-					>Review {view.staleTripAssignments.length} stale trip decisions</summary
-				>
-				<p class="mt-2 text-xs text-muted-foreground">
-					These references no longer match an eligible owned expense. They do not change totals.
-				</p>
-				<ul class="mt-2 space-y-1 break-all text-xs text-muted-foreground">
-					{#each view.staleTripAssignments as assignment (assignment.id)}
-						<li>
-							<code
-								>{assignment.piece_kind === 'share'
-									? 'share:' + assignment.share_id
-									: 'txn:' + assignment.txn_source + ':' + assignment.txn_source_id}</code
-							>
-						</li>
-					{/each}
-				</ul>
-			</details>
-		{/if}
-	{/if}
-	{#if view.isFlow && view.uncategorized > 0}
-		<p class="text-xs text-muted-foreground" role="status">
-			{view.uncategorized.toLocaleString('en-US')} uncategorized {view.uncategorized === 1
-				? 'entry omitted'
-				: 'entries omitted'} from flows
-			{groupBy === 'category'
-				? 'in this date range, across all categories'
-				: 'within these dates and account filters'}.
-		</p>
-	{/if}
-	<p class="text-xs text-muted-foreground">
-		{incomplete
-			? 'Incomplete coverage. Charts include verified monetary accounts and investment market values on days every holding has a current price (workplace plan NAVs carry forward between captures); gaps are unavailable, never zero.'
-			: 'Balances include verified monetary accounts and priced investment holdings.'}{assets.length
-			? ' Deposits come from evidenced principal events.'
-			: ''}
-	</p>
-	{#if markersError}<p class="text-sm text-destructive" role="alert">
-			{markersError}
-			<button
-				class="underline"
-				onclick={() => {
-					void loadMarkers().catch(() => {
-						markersError = 'Markers are unavailable. Try again later.';
-					});
-				}}>Retry markers</button
-			>
-		</p>{/if}
-	<details class="rounded-lg border p-3">
-		<summary class="cursor-pointer text-sm">Balance coverage · selected accounts</summary>
-		<ul class="mt-3 space-y-3 text-xs">
-			{#each selectedCoverage as c (c.account_id)}
-				<li class="break-words">
-					<span class="font-medium"
-						>{accounts.find((a) => a.id === c.account_id)?.name ?? c.account_id}</span
-					>: {coverageText(c).label}
-					{#if c.asOf}<span class="text-muted-foreground">
-							· checked {c.asOf.slice(0, 10)}</span
-						>{/if}
-					{#if c.valuedAsOf}<span class="text-muted-foreground">
-							· market value as of {c.valuedAsOf}</span
-						>{/if}
-					{#if c.reasons.length}<p class="mt-1 text-muted-foreground">
-							{coverageText(c).details}
-						</p>{/if}
-				</li>
-			{/each}
-		</ul>
-	</details>
-	{#if controls.balanceSources.includes('rewards') && controls.assetClassFilter.includes('cash')}
-		<div>
-			<p class="mb-2 text-xs text-muted-foreground">
-				Points · all programs · latest snapshots on or before {viewState.dateEnd}
-			</p>
-			<div class="flex flex-wrap gap-2">
-				{#each selectedPoints as p (p.program)}
-					<div class="rounded-lg border px-3 py-2">
-						<div class="flex flex-wrap items-baseline gap-2">
-							<span class="text-sm font-medium">{p.program}</span><span class="text-sm tabular-nums"
-								>{formatUnits(p.points, controls.hideAmounts)} pts</span
-							><span class="text-xs text-muted-foreground"
-								>{p.estValue === null ? 'Value unavailable' : `≈ ${money(p.estValue)}`}</span
-							>
-						</div>
-						<p class="mt-1 text-xs text-muted-foreground">as of {p.scrapedAt?.slice(0, 10)}</p>
-					</div>
+					{/if}
 				{/each}
-			</div>
-		</div>
+			</nav>
+		{/if}
+		{#if view.categoryExclusionUnavailable}
+			<p class="text-sm text-muted-foreground" role="status">
+				The excluded category is unavailable in the spending catalog.
+			</p>
+		{:else if controls.presentation === 'overview'}
+			<section
+				aria-label={view.title}
+				class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"
+			>
+				{#each view.summary as row (row.key)}
+					{@const account =
+						groupBy === 'account' ? accounts.find((a) => a.id === row.key) : undefined}
+					{@const coverage = account
+						? data.coverage.find((c) => c.account_id === account.id)
+						: undefined}
+					<article
+						class="flex min-w-0 flex-col gap-1 rounded-md border p-2"
+						class:opacity-60={row.value === null && view.isFlow}
+						title={row.value === null && !view.isFlow
+							? coverage
+								? coverageText(coverage).details
+								: undefined
+							: undefined}
+					>
+						<div class="flex items-start gap-2 text-xs">
+							{#if iconFor(row.key) && (groupBy === 'account' || groupBy === 'bank')}<img
+									src={iconFor(row.key)}
+									alt=""
+									class="size-5 shrink-0 rounded-sm bg-white p-0.5"
+								/>
+							{:else if iconFor(row.key)}<span
+									class="series-icon mt-0.5 shrink-0"
+									style:mask-image={`url("${iconFor(row.key)}")`}
+									aria-hidden="true"
+								></span>{:else}{@const Icon = iconComponent(row.key)}<Icon
+									size={16}
+									class="shrink-0"
+								/>{/if}
+							<span class="break-words font-medium"
+								>{labelFor(
+									row.key,
+									view.isFlow ? viewState.dateStart : viewState.dateEnd,
+									viewState.dateEnd
+								)}</span
+							>
+							{#if view.drill.drillable.includes(row.key)}<button
+									type="button"
+									class="-m-2 ml-auto flex size-9 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground"
+									aria-label={`Show the ${labelFor(row.key)} breakdown`}
+									title={`Show the ${labelFor(row.key)} breakdown`}
+									onclick={() => drill(row.key)}><IconChevronRight size={16} /></button
+								>{/if}
+						</div>
+						<div class="text-lg font-semibold tabular-nums">
+							{row.value === null ? (view.isFlow ? money(0) : 'Unavailable') : money(row.value)}
+						</div>
+						<p class="text-xs text-muted-foreground">
+							{#if account?.closed}Closed ·
+							{/if}
+							{#if view.isFlow}{row.value === null ? 'No categorized activity' : view.title}
+							{:else if depositAsOf(row.key) !== undefined}Not spendable{depositAsOf(row.key)
+									? ` · as of ${depositAsOf(row.key)}`
+									: ''}
+							{:else if row.value === null}{coverage
+									? coverageText(coverage).label
+									: 'Not verified'}{#if coverage?.status === 'investment-unvalued' && coverage.reasons.length}{` · ${coverageText(coverage).details}`}{/if}
+							{:else if pricedAsOf(row.key)}{pricedAsOf(row.key)}
+							{:else if coverage?.asOf}Checked {coverage.asOf.slice(0, 10)}
+							{:else}Verified subtotal{/if}
+						</p>
+					</article>
+				{/each}
+			</section>
+		{:else}
+			<BalanceChart
+				data={view.data}
+				average={view.average}
+				averageLabel={view.cumulative
+					? view.isFlow
+						? 'Average running total'
+						: 'Average closing balance'
+					: `Average per ${controls.bucket}`}
+				markers={visibleMarkers(markers, viewState.dateStart, viewState.dateEnd)}
+				hideAmounts={controls.hideAmounts}
+				bucket={controls.bucket}
+				kind={controls.kind}
+				net={view.isFlow}
+				{labelFor}
+				{iconFor}
+				{iconComponent}
+				legendKeys={view.keys}
+				slotFor={(key) => paletteKeys.indexOf(groupBy === 'category' ? ownerOf(key) : key)}
+				drillable={view.drill.drillable}
+				onDrill={drill}
+				hidden={view.hidden}
+				applicable={view.applicable}
+				onToggle={toggleSeries}
+			/>
+		{/if}
+		{#if !view.applicable.length}<p class="text-sm text-muted-foreground" role="status">
+				No matching data in this date range.
+			</p>{/if}
+
+		{#if groupBy === 'trip'}
+			{#if tripLoading || !tripData || tripData.unavailable}
+				<p class="text-xs text-muted-foreground" role="status">
+					{tripLoading
+						? 'Loading trip information. Amounts remain in the total.'
+						: 'Trip information is unavailable. Refresh to retry; amounts remain in the total.'}
+				</p>
+			{/if}
+			{#if tripSavedAt}<p class="text-xs text-muted-foreground">
+					Showing trip information saved {new Date(tripSavedAt).toLocaleString()}.
+				</p>{/if}
+			{#if tripReadFailed && tripData && !tripData.unavailable}<p
+					class="text-xs text-muted-foreground"
+					role="status"
+				>
+					Could not refresh trips. Previous trip information is still shown.
+				</p>{/if}
+			{#if view.tripReviews.length}
+				<details class="rounded-lg border p-3">
+					<summary class="cursor-pointer text-sm font-medium"
+						>Review {view.tripReviews.length} ambiguous {view.tripReviews.length === 1
+							? 'entry'
+							: 'entries'}</summary
+					>
+					<p class="mt-2 text-xs text-muted-foreground">
+						Each amount counts once in Ambiguous trips. Review the candidate trips and use the
+						expense reference when telling your agent the definitive trip.
+					</p>
+					<ul class="mt-3 divide-y">
+						{#each view.tripReviews as entry}
+							<li class="space-y-1 py-3 text-sm">
+								<div class="flex flex-wrap justify-between gap-2">
+									<span>{entry.date} · {entry.description}</span><span class="font-mono"
+										>{money(entry.amount)}</span
+									>
+								</div>
+								<p class="text-xs text-muted-foreground">
+									{entry.reason}: {entry.candidates.map((c) => c.name).join(', ')}
+								</p>
+								<p class="break-all text-xs text-muted-foreground">
+									Reference: <code>{entry.reference}</code>
+								</p>
+							</li>
+						{/each}
+					</ul>
+				</details>
+			{/if}
+			{#if view.staleTripAssignments.length}
+				<details class="rounded-lg border p-3">
+					<summary class="cursor-pointer text-sm font-medium"
+						>Review {view.staleTripAssignments.length} stale trip decisions</summary
+					>
+					<p class="mt-2 text-xs text-muted-foreground">
+						These references no longer match an eligible owned expense. They do not change totals.
+					</p>
+					<ul class="mt-2 space-y-1 break-all text-xs text-muted-foreground">
+						{#each view.staleTripAssignments as assignment (assignment.id)}
+							<li>
+								<code
+									>{assignment.piece_kind === 'share'
+										? 'share:' + assignment.share_id
+										: 'txn:' + assignment.txn_source + ':' + assignment.txn_source_id}</code
+								>
+							</li>
+						{/each}
+					</ul>
+				</details>
+			{/if}
+		{/if}
+		{#if view.isFlow && view.uncategorized > 0}
+			<p class="text-xs text-muted-foreground" role="status">
+				{view.uncategorized.toLocaleString('en-US')} uncategorized {view.uncategorized === 1
+					? 'entry omitted'
+					: 'entries omitted'} from flows
+				{groupBy === 'category'
+					? 'in this date range, across all categories'
+					: 'within these dates and account filters'}.
+			</p>
+		{/if}
+		{#if markersError}<p class="text-sm text-destructive" role="alert">
+				{markersError}
+				<button
+					class="underline"
+					onclick={() => {
+						void loadMarkers().catch(() => {
+							markersError = 'Markers are unavailable. Try again later.';
+						});
+					}}>Retry markers</button
+				>
+			</p>{/if}
 	{/if}
 </main>
 

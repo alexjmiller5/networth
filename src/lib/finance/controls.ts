@@ -71,7 +71,17 @@ export const SOURCE_LABELS = {
 } as const;
 /** One measure choice: balances, or a flow direction (net = spending and income). */
 export type Measure = 'balances' | 'net' | 'spending' | 'income';
+export const REWARD_MEASURES = ['balances', 'activity', 'statements', 'rate'] as const;
+export type RewardMeasure = (typeof REWARD_MEASURES)[number];
+export interface RewardFilters {
+	component: string | null;
+	measure: RewardMeasure;
+	lens: 'units' | 'dollars';
+	hidden: Record<RewardMeasure, string[]>;
+}
 export interface Controls {
+	chartData: 'money' | 'rewards';
+	rewardFilters: RewardFilters;
 	hideAmounts: boolean;
 	showAverage: boolean;
 	txnFilter: TransactionFilter;
@@ -170,7 +180,21 @@ export function readControls(
 	) as Controls['hidden'];
 	if (!('hidden' in saved)) hidden[groupBy] = strings(saved.excluded);
 	const filter = record(saved.txnFilter);
+	const reward = record(saved.rewardFilters);
+	const rewardHidden = record(reward.hidden);
 	return {
+		chartData: choice(saved.chartData, ['money', 'rewards'], 'money'),
+		rewardFilters: {
+			component: typeof reward.component === 'string' ? reward.component : null,
+			measure: choice(reward.measure, REWARD_MEASURES, 'balances'),
+			lens: choice(reward.lens, ['units', 'dollars'], 'units'),
+			hidden: {
+				balances: strings(rewardHidden.balances),
+				activity: strings(rewardHidden.activity),
+				statements: strings(rewardHidden.statements),
+				rate: strings(rewardHidden.rate)
+			}
+		},
 		txnFilter: {
 			field: choice(
 				filter.field,

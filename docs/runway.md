@@ -1,6 +1,6 @@
 # Rent-free runway
 
-Select **Rent-free runway** from the saved-question picker. It uses the
+The runway calculation uses the
 preceding three full calendar months of owned spending, with net refunds,
 category descendants and the same owned ledger pieces the chart uses.
 The scenario has its own category selection and leaves the chart controls
@@ -17,8 +17,7 @@ The scenario uses a dated cash input and an optional additional taxable
 amount. Enter only eligible amounts and count each position once. Amounts
 use the selected snapshot date, so edits or market changes after that date
 require updated inputs. The taxable result assumes sale and transfer and
-excludes liquidation fees and taxes. The dashboard's amount concealment also
-conceals the scenario inputs.
+excludes liquidation fees and taxes.
 
 The starting configuration is a version-one spending row in Soma's
 `networth_presets` with `metric: "runway"`. Use `options.categoryIds` for the

@@ -110,7 +110,7 @@
 	let canvas: HTMLCanvasElement;
 	let chart: Chart | null = null;
 	let markerLabels = $state<
-		{ key: number; x: number; top: number; left: number; width: number; events: Marker[] }[]
+		{ x: number; top: number; left: number; width: number; marker: Marker }[]
 	>([]);
 	const visibleMarkers = $derived(
 		markers.filter((m) => markerBuckets(m, data.dates, bucket) !== null)
@@ -124,24 +124,25 @@
 			.map((m) => markerText(m, hideAmounts));
 	function markerPlugin(chartTheme: ReturnType<typeof readTheme>): Plugin {
 		let positions: typeof markerLabels = [];
+		let topPadding = 0;
+		let refitQueued = false;
+		let refits = 0;
+		const laneHeight = 26;
+		const laneGap = 10;
 		const pixel = (c: Chart, i: number) =>
 			c.scales.x.getPixelForValue(dayjs(data.dates[i]).valueOf());
 		return {
 			id: 'eventMarkers',
+			resize() {
+				refits = 0;
+			},
 			afterLayout(c) {
-				const grouped = new Map<number, Marker[]>();
-				for (const marker of visibleMarkers) {
-					const i = markerBuckets(marker, data.dates, bucket)!.start;
-					grouped.set(i, [...(grouped.get(i) ?? []), marker]);
-				}
 				const placed: { lane: number; left: number; right: number }[] = [];
 				positions = [];
-				for (const [i, events] of [...grouped].sort((a, b) => a[0] - b[0])) {
-					const x = pixel(c, i);
+				for (const marker of [...visibleMarkers].sort((a, b) => a.date.localeCompare(b.date))) {
+					const x = pixel(c, markerBuckets(marker, data.dates, bucket)!.start);
 					if (x < c.chartArea.left || x > c.chartArea.right) continue;
-					const label =
-						(hideAmounts ? 'Hidden marker' : events[0].title) +
-						(events.length > 1 ? ` (+${events.length - 1})` : '');
+					const label = hideAmounts ? 'Hidden marker' : marker.title;
 					c.ctx.save();
 					c.ctx.font = `12px ${getComputedStyle(c.canvas).fontFamily}`;
 					const { left, width } = markerLabelBounds(
@@ -151,11 +152,24 @@
 						c.chartArea.right
 					);
 					c.ctx.restore();
-					const lane = assignLane(placed, left - 4, left + width + 4);
-					placed.push({ lane, left: left - 4, right: left + width + 4 });
-					positions.push({ key: i, x, left, width, top: lane * 26 + 2, events });
+					const lane = assignLane(placed, left - laneGap, left + width + laneGap);
+					placed.push({ lane, left: left - laneGap, right: left + width + laneGap });
+					positions.push({ x, left, width, top: lane * laneHeight + 2, marker });
 				}
-				markerLabels = positions.filter((p) => p.top < 78);
+				markerLabels = positions;
+				const needed = positions.length
+					? Math.max(...positions.map((p) => p.top)) + laneHeight + 6
+					: 0;
+				if (needed === topPadding || refitQueued || refits >= 3) return;
+				refitQueued = true;
+				requestAnimationFrame(() => {
+					refitQueued = false;
+					if (chart !== c || !c.options.layout) return;
+					topPadding = needed;
+					refits++;
+					c.options.layout.padding = { top: needed };
+					c.update('none');
+				});
 			},
 			beforeDatasetsDraw(c) {
 				c.ctx.save();
@@ -180,7 +194,19 @@
 				c.ctx.setLineDash([4, 4]);
 				for (const p of positions) {
 					c.ctx.beginPath();
-					c.ctx.moveTo(p.x, p.top < 78 ? p.top + 24 : c.chartArea.top);
+					let y = p.top + 24;
+					const lowerLabels = positions
+						.filter(
+							(other) =>
+								other.top > p.top && p.x >= other.left - 2 && p.x <= other.left + other.width + 2
+						)
+						.sort((a, b) => a.top - b.top);
+					for (const label of lowerLabels) {
+						c.ctx.moveTo(p.x, y);
+						c.ctx.lineTo(p.x, Math.max(y, label.top - 2));
+						y = Math.max(y, label.top + 24);
+					}
+					c.ctx.moveTo(p.x, y);
 					c.ctx.lineTo(p.x, c.chartArea.bottom);
 					c.ctx.stroke();
 				}
@@ -350,7 +376,7 @@
 			},
 			options: {
 				layout: {
-					padding: { top: visibleMarkers.length ? Math.min(3, visibleMarkers.length) * 26 + 8 : 0 }
+					padding: { top: 0 }
 				},
 				responsive: true,
 				maintainAspectRatio: false,
@@ -493,21 +519,17 @@
 <div class="relative w-full {heightClass}">
 	<canvas bind:this={canvas} aria-label={ariaLabel}></canvas>
 	<MarkerTooltip.Provider>
-		{#each markerLabels as position (position.key)}
+		{#each markerLabels as position (position.marker.id)}
 			<MarkerTooltip.Root ignoreNonKeyboardFocus={false}>
 				<MarkerTooltip.Trigger
 					class="absolute h-6 truncate rounded bg-card px-1 text-center text-xs text-foreground outline-offset-2 focus-visible:outline-2"
 					style={`left:${position.left}px;top:${position.top}px;width:${position.width}px`}
-					aria-label={position.events.map((m) => markerText(m, hideAmounts)).join('; ')}
+					aria-label={markerText(position.marker, hideAmounts)}
 				>
-					{hideAmounts ? 'Hidden marker' : position.events[0].title}{position.events.length > 1
-						? ` (+${position.events.length - 1})`
-						: ''}
+					{hideAmounts ? 'Hidden marker' : position.marker.title}
 				</MarkerTooltip.Trigger>
-				<MarkerTooltip.Content class="block max-h-60 max-w-xs overflow-y-auto break-words">
-					{#each position.events as marker (marker.id)}<p>
-							{markerText(marker, hideAmounts)}
-						</p>{/each}
+				<MarkerTooltip.Content class="block max-w-xs wrap-break-word">
+					{markerText(position.marker, hideAmounts)}
 				</MarkerTooltip.Content>
 			</MarkerTooltip.Root>
 		{/each}

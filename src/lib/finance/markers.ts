@@ -60,10 +60,12 @@ export function markerText(marker: MarkerInput, hideAmounts: boolean): string {
 export function assignLane(
 	placed: { lane: number; left: number; right: number }[],
 	left: number,
-	right: number
+	right: number,
+	maxLanes = 6
 ): number {
-	for (let lane = 0; ; lane++)
+	for (let lane = 0; lane < maxLanes; lane++)
 		if (!placed.some((p) => p.lane === lane && left < p.right && right > p.left)) return lane;
+	return maxLanes - 1;
 }
 export function markerLabelBounds(x: number, textWidth: number, min: number, max: number) {
 	const width = Math.max(0, Math.min(textWidth + 8, 140, max - min));

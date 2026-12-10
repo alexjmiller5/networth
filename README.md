@@ -5,27 +5,17 @@ shares its date range, grouping, visible series, and display controls with
 the figures around it. Bars are the default; filters persist in localStorage
 and the URL stays clean.
 
-One control bar drives the page: Measure (Balances, Net flow, Spending,
-Income), date preset, bucket, grouping, View (Bars, Area, Line, or Overview
-tiles), per-bucket or running total, Accounts, and Series. Overview replaces
-the graph with compact totals: closing balances for Balances, period totals for
-the flows. The flows exclude internal transfers; Balances include them because
-they move money between accounts. The headline always states which measure it
-represents.
+Switch between **Money** and **Rewards** in the chart data dropdown. Both use
+the same date range, bucket, and amount visibility. Money shows balances by
+account, bank, type, or asset class, and net flows by category or trip. The
+Accounts selector limits the chart to open or closed accounts. Overview
+replaces the money chart with closing balances or period flow totals. Rewards
+shows balances, activity, statement earnings, or earning rate for one program
+component at a time.
 
-The Accounts menu holds three independent multiselects: Status (Open, Closed),
-Asset class (Cash, Investments, Deposits), and Source (Bank & investment
-accounts, Wallets & rewards). They filter both views, the totals, and coverage.
-By asset class groups the chart into Cash and Investments. Cash means balances
-outside brokerage and retirement accounts, net of credit-card debt. The
-wallets/rewards selection includes stored-value accounts and points snapshots;
-points are never added to monetary totals. Investment-only hides the points.
-
-Both views keep the same width, selector positions, and date controls; bucket
-and running total stay disabled in Overview. Grouped by category, only the
-categories the measure can carry are listed. Unavailable balances are labeled
-explicitly and excluded from the subtotal. An all-unavailable selection has no dollar
-total. Tooltips omit amounts that display as zero.
+Use **Saved views** to name the current filters and recall them in the same
+browser. Select **Last updated** in the header to see each account's latest
+finance review date.
 
 ## Data path
 

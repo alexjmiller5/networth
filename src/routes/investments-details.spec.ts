@@ -1,53 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { render } from 'svelte/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import InvestmentDetails from '$lib/components/InvestmentDetails.svelte';
 import { loadInvestments, type InvestmentDetailsData } from '$lib/finance/investments-data';
 import type { InvestmentObservation } from '$lib/finance/investments';
-import InvestmentsPage from './investments/+page.svelte';
-
-vi.mock('$app/state', () => ({
-	page: { url: new URL('https://dashboard.example/investments') }
-}));
-
-const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
-const dashboard = source('./+page.svelte');
-const standalone = source('./investments/+page.svelte');
-
-function disclosure(id: string) {
-	return dashboard.match(new RegExp(`<details\\b[^>]*id="${id}"[\\s\\S]*?<\\/details>`))?.[0];
-}
-
-describe('Investments detail entry points', () => {
-	it('mounts the read-only detail below the graph on first open, like Benefits', () => {
-		const panel = disclosure('investments-details');
-		expect(panel).toBeDefined();
-		expect(dashboard.indexOf('id="investments-details"')).toBeGreaterThan(
-			dashboard.indexOf('<BalanceChart')
-		);
-		expect(panel).toContain('<InvestmentDetails hideAmounts={controls.hideAmounts} />');
-		const normalize = (value: string | undefined) =>
-			value
-				?.replaceAll('investments', 'benefits')
-				.replaceAll('Investments', 'Benefits')
-				.replaceAll('InvestmentDetails', 'BenefitDetails');
-		expect(normalize(panel)).toBe(disclosure('benefits-details'));
-		expect(dashboard).toContain('href="/investments"');
-		expect(dashboard).not.toContain('PriceSources');
-	});
-
-	it('keeps the full route and its price editor on the shared view', () => {
-		expect(standalone).toMatch(
-			/<InvestmentDetails\s+{data}\s+hideAmounts={hidden}\s+toggleAmounts={toggle}/
-		);
-		expect(standalone).toContain('reconnectHref="/investments?online=1"');
-		expect(standalone).toMatch(/{#snippet priceSources\(\)}\s*<PriceSources \/>/);
-		expect(standalone).toContain('readBenefitPrivacy(storage)');
-		expect(standalone).toContain('writeBenefitPrivacy(storage, hidden)');
-		expect(source('./investments/+page.ts')).toContain('loadInvestments(fetch)');
-	});
-});
-
 const current: InvestmentObservation = {
 	id: 'correction',
 	instrument_id: 'synthetic-instrument',
@@ -104,13 +59,11 @@ const data: InvestmentDetailsData = {
 	]
 };
 
-it('renders identical observation history with exact decimals and conceals both amounts and notes', () => {
+it('renders observation history with exact decimals and conceals both amounts and notes', () => {
 	const inline = render(InvestmentDetails, { props: { data, hideAmounts: false } }).body;
-	const route = render(InvestmentsPage, { props: { data } }).body;
 	const cards = (body: string) => body.match(/<article[\s\S]*?<\/article>/)?.[0];
 
 	expect(cards(inline)).toBeDefined();
-	expect(cards(inline)).toBe(cards(route));
 	expect(inline).toContain('12.34567890123456789 USD');
 	expect(inline).toContain('Source as of 2030-01-02');
 	expect(inline).toContain('Captured at 2030-01-04T00:00:00.000Z');
@@ -118,8 +71,6 @@ it('renders identical observation history with exact decimals and conceals both 
 	expect(inline).toContain('Explicit correction of an earlier observation');
 	expect(inline).toContain('Synthetic provider withheld value');
 	expect(inline).toContain('/?online=1');
-	expect(route).toContain('/investments?online=1');
-	expect(route).toContain('Price sources');
 	expect(inline).not.toContain('Price sources');
 
 	const concealed = render(InvestmentDetails, { props: { data, hideAmounts: true } }).body;

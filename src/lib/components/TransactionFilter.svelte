@@ -33,6 +33,7 @@
 				{disabled}
 				variant={active && !disabled ? 'default' : 'outline'}
 				size="sm"
+				class="min-h-9"
 				aria-label="Transaction filter"
 			>
 				<IconFilter size={16} />{active && !disabled ? 'Transactions filtered' : 'Transactions'}
