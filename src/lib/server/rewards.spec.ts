@@ -185,3 +185,50 @@ it('says why when the card ledger cannot be read', async () => {
 		diagnostics: ['Card purchases could not be read. Try refreshing.']
 	});
 });
+
+it('returns only recorded USD cashback linked to one posted purchase', async () => {
+	const event = (id: string, fields = {}) => ({
+		...rows.reward_events[0],
+		id,
+		event_key: id,
+		units_delta: '2.5',
+		...fields
+	});
+	const fake = fakeHub({
+		...rows,
+		reward_components: [
+			{ ...rows.reward_components[0], unit: 'USD', role: 'cash_reward', currency: 'USD' }
+		],
+		reward_events: [
+			event('cash'),
+			event('correction', { event_key: 'cash', supersedes_id: 'cash', units_delta: '3' }),
+			event('statement', { period_start: '2030-01-01', period_end_exclusive: '2030-01-03' }),
+			event('pending', { state: 'pending' }),
+			event('ambiguous')
+		],
+		provenance: [
+			link('original', 'bank:purchase', 'cash'),
+			link('current', 'bank:purchase', 'correction'),
+			link('duplicate', 'bank:purchase', 'correction'),
+			link('statement', 'bank:purchase', 'statement'),
+			link('pending', 'bank:purchase', 'pending'),
+			link('left', 'bank:purchase', 'ambiguous'),
+			link('right', 'bank:other', 'ambiguous')
+		]
+	});
+	const estate = vi.fn(async () => ({
+		accounts: [
+			{ id: 'card', bank: 'b', name: 'Card', type: 'credit_card' as const, currency: 'USD' }
+		],
+		txns: ['purchase', 'other'].map((source_id) => ({
+			source: 'bank',
+			source_id,
+			account_id: 'card',
+			date: '2030-01-02',
+			amount: -50
+		}))
+	}));
+	expect((await loadRewards(input(fake.fetch, estate))).purchaseCashback).toEqual([
+		{ source: 'bank', sourceId: 'purchase', amount: 3 }
+	]);
+});

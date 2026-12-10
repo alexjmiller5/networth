@@ -1,3 +1,4 @@
+import { cashbackBars, type PurchaseCashback } from './cashback';
 import {
 	assignmentMatches,
 	tripFor,
@@ -80,6 +81,7 @@ export interface RewardFilters {
 	hidden: Record<RewardMeasure, string[]>;
 }
 export interface Controls {
+	showCashback: boolean;
 	chartData: 'money' | 'rewards';
 	rewardFilters: RewardFilters;
 	hideAmounts: boolean;
@@ -183,6 +185,7 @@ export function readControls(
 	const reward = record(saved.rewardFilters);
 	const rewardHidden = record(reward.hidden);
 	return {
+		showCashback: saved.showCashback === true,
 		chartData: choice(saved.chartData, ['money', 'rewards'], 'money'),
 		rewardFilters: {
 			component: typeof reward.component === 'string' ? reward.component : null,
@@ -339,8 +342,10 @@ export function buildView(
 	state: Controls,
 	coverage?: AccountCoverage[],
 	valuations: AccountValuation[] = [],
-	tripData?: TripData
+	tripData?: TripData,
+	purchaseCashback?: PurchaseCashback[]
 ) {
+	const ledger = txns;
 	const ownedPieces =
 		state.groupBy === 'trip' && tripData?.assignments?.length
 			? flowPieces(txns).filter((t) => t.category && t.categoryKind !== 'transfer')
@@ -646,7 +651,21 @@ export function buildView(
 					];
 				})
 			: [];
+	const visibleSeries = new Set(data.series.map((series) => series.key));
+	const cashback =
+		purchaseCashback && isFlow && mode !== 'income' && !cumulative
+			? cashbackBars(txns, ledger, purchaseCashback, {
+					start,
+					end,
+					bucket,
+					keyOf: (txn) => {
+						const key = keyOf(txn);
+						return key && visibleSeries.has(key) ? key : undefined;
+					}
+				})
+			: undefined;
 	return {
+		cashback,
 		categoryExclusionUnavailable,
 		excludedCategory,
 		tripReviews,

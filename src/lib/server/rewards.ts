@@ -1,6 +1,10 @@
 import { readEstate, type EstateSource, type HubRow } from './estate';
 import { assembleRewards, type RewardOptions, type Rewards } from '$lib/finance/rewards';
+import { selectRewardEventHeads } from '$lib/finance/reward-history';
+import { spendKind } from '$lib/finance/reward-periods';
+import type { PurchaseCashback } from '$lib/finance/cashback';
 import type { Estate } from '$lib/finance/assemble';
+import type { Txn } from '$lib/finance/types';
 
 export const LEGACY = ['id', 'program', 'points', 'scraped_at', 'deleted_at'];
 const TABLES = [
@@ -16,6 +20,7 @@ export interface RewardsView extends Rewards {
 	typedUnavailable: boolean;
 	valuesUnavailable: boolean;
 	today: string;
+	purchaseCashback: PurchaseCashback[] | null;
 }
 export type RewardValue = { program_id: string; value_per_unit: string; revision: number };
 
@@ -97,16 +102,22 @@ export async function loadRewards(input: {
 	const edges = kinds.has('earn') ? rows.reward_links : [];
 	const valuations = kinds.has('redeem') ? rows.redemption_valuations : [];
 	const live = edges.filter((e) => e.deleted_at == null);
+	const purchaseCashback = new Map<string, PurchaseCashback>();
+	const byEvent = new Map<string, Set<string>>();
+	let ledger = new Map<string, Txn>();
+	let currency = new Map<string, string | undefined>();
 	const links: { event_id: string; amount: string; currency: string }[] = [];
 	if (live.length) {
 		const estate = await input.estate();
-		const currency = new Map(estate.accounts.map((a) => [a.id, a.currency]));
-		const ledger = new Map(estate.txns.map((t) => [`${t.source}:${t.source_id}`, t]));
-		const byEvent = new Map<string, unknown[]>();
-		for (const e of live)
-			byEvent.set(String(e.to_ref), [...(byEvent.get(String(e.to_ref)) ?? []), e.from_ref]);
+		currency = new Map(estate.accounts.map((a) => [a.id, a.currency]));
+		ledger = new Map(estate.txns.map((t) => [`${t.source}:${t.source_id}`, t]));
+		for (const e of live) {
+			const refs = byEvent.get(String(e.to_ref)) ?? new Set<string>();
+			refs.add(String(e.from_ref));
+			byEvent.set(String(e.to_ref), refs);
+		}
 		for (const [event_id, refs] of byEvent) {
-			const cited = refs.map((ref) => ledger.get(String(ref)));
+			const cited = [...refs].map((ref) => ledger.get(ref));
 			// One unresolved citation would understate spend and overstate the rate: drop the event.
 			if (cited.some((t) => !t || !t.account_id || !currency.get(t.account_id))) continue;
 			for (const t of cited)
@@ -130,22 +141,73 @@ export async function loadRewards(input: {
 		} catch {
 			card = { ledgerUnavailable: 'Card purchases could not be read. Try refreshing.' };
 		}
-	return {
-		...assembleRewards(
-			rows.reward_programs,
-			rows.reward_components,
-			rows.reward_events,
-			rows.points_balances,
-			{
-				complete,
-				today: input.today,
-				terms: rows.reward_terms,
-				valuations,
-				values: owner.values,
-				links,
-				...card
+	const rewards = assembleRewards(
+		rows.reward_programs,
+		rows.reward_components,
+		rows.reward_events,
+		rows.points_balances,
+		{
+			complete,
+			today: input.today,
+			terms: rows.reward_terms,
+			valuations,
+			values: owner.values,
+			links,
+			...card
+		}
+	);
+	if (complete) {
+		for (const program of rewards.programs) {
+			for (const component of program.components) {
+				if (component.role !== 'cash_reward' || component.currency !== 'USD') continue;
+				for (const { head } of selectRewardEventHeads(component.events)) {
+					if (
+						!head ||
+						head.kind !== 'earn' ||
+						head.state !== 'posted' ||
+						head.units_delta === null ||
+						head.period_start ||
+						head.period_end_exclusive
+					)
+						continue;
+					const refs = byEvent.get(head.id);
+					if (refs?.size !== 1) continue;
+					const [ref] = refs;
+					const purchase = ledger.get(ref);
+					const amount = Number(head.units_delta);
+					if (
+						!purchase?.source ||
+						!purchase.source_id ||
+						!purchase.account_id ||
+						program.account_id !== purchase.account_id ||
+						currency.get(purchase.account_id) !== 'USD' ||
+						purchase.synthetic ||
+						purchase.status?.toLowerCase() === 'pending' ||
+						!Number.isFinite(amount) ||
+						amount < 0 ||
+						spendKind({
+							...purchase,
+							account_id: purchase.account_id,
+							posted_date: purchase.posted_date ?? null,
+							name: purchase.name ?? null,
+							bank_category: purchase.bank_category ?? null,
+							category: purchase.category ?? null,
+							internal: !!purchase.internal
+						}) !== 'purchase'
+					)
+						continue;
+					purchaseCashback.set(ref, {
+						source: purchase.source,
+						sourceId: purchase.source_id,
+						amount: (purchaseCashback.get(ref)?.amount ?? 0) + amount
+					});
+				}
 			}
-		),
+		}
+	}
+	return {
+		...rewards,
+		purchaseCashback: complete ? [...purchaseCashback.values()] : null,
 		typedUnavailable: false,
 		valuesUnavailable: owner.unavailable,
 		today: input.today

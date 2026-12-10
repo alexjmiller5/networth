@@ -89,6 +89,11 @@ protects the site and every API route.
   or period flow totals. Unavailable amounts remain distinct from zero.
   The Accounts selector restricts the chart and headline to open or closed
   accounts. Filtering must not change an entity's palette slot.
+- The Cashback toggle hatches the recorded cashback share of a spending bar.
+  Use only posted USD earning heads explicitly linked to one eligible
+  purchase. Never allocate statement totals or unvalued points to purchases.
+  Owned shares inherit the original purchase rate. The overlay leaves flow
+  totals intact and respects chart filters and amount concealment.
 - Saved views preserve the current chart controls in browser storage under a
   user-supplied name. Reapplying a view validates its fields and recomputes
   relative dates. Device-wide amount concealment stays independent of views.

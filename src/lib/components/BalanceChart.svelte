@@ -8,6 +8,7 @@
 		assignLane,
 		type Marker
 	} from '$lib/finance/markers';
+	import { cashbackShare, type CashbackBars } from '$lib/finance/cashback';
 	import { formatMoney, formatMoneyTick } from '$lib/finance/display';
 	import IconHelp from '@tabler/icons-svelte/icons/help';
 	import IconChevronRight from '@tabler/icons-svelte/icons/chevron-right';
@@ -53,6 +54,7 @@
 
 	interface Props {
 		markers?: Marker[];
+		cashback?: CashbackBars;
 		average?: (number | null)[];
 		averageLabel?: string;
 		hideAmounts?: boolean;
@@ -84,6 +86,7 @@
 	}
 	const {
 		markers = [],
+		cashback,
 		average = [],
 		averageLabel,
 		data,
@@ -211,6 +214,54 @@
 					c.ctx.stroke();
 				}
 				c.ctx.restore();
+			}
+		};
+	}
+
+	const purchasesAt = (series: number, index: number) =>
+		cashback?.get(data.series[series]?.key)?.get(data.dates[index]) ?? [];
+	const formatPercent = new Intl.NumberFormat('en-US', {
+		style: 'percent',
+		maximumFractionDigits: 2
+	}).format;
+	function cashbackPlugin(ink: string): Plugin {
+		return {
+			id: 'cashbackHatching',
+			afterDatasetsDraw(c) {
+				const ctx = c.ctx;
+				for (const [seriesIndex, series] of data.series.entries()) {
+					if (!cashback?.has(series.key)) continue;
+					for (const [index, element] of c.getDatasetMeta(seriesIndex).data.entries()) {
+						if (!(element instanceof BarElement) || (series.data[index] ?? 0) >= 0) continue;
+						const amount = purchasesAt(seriesIndex, index).reduce(
+							(sum, row) => sum + row.cashback,
+							0
+						);
+						if (amount <= 0) continue;
+						const { x, y, base, width } = element.getProps(['x', 'y', 'base', 'width'], true);
+						if (x === null || y === null) continue;
+						const share = cashbackShare(amount, series.data[index]!);
+						const height = Math.abs(base - y) * share;
+						const top = Math.min(y, y + (base - y) * share);
+						const left = x - width / 2;
+						ctx.save();
+						ctx.beginPath();
+						ctx.rect(left, top, width, height);
+						ctx.clip();
+						ctx.strokeStyle = ink;
+						ctx.globalAlpha = 0.75;
+						ctx.lineWidth = 1;
+						ctx.beginPath();
+						for (let offset = -height; offset <= width; offset += 5) {
+							ctx.moveTo(left + offset, top);
+							ctx.lineTo(left + offset + height, top + height);
+							ctx.moveTo(left + width - offset, top);
+							ctx.lineTo(left + width - offset - height, top + height);
+						}
+						ctx.stroke();
+						ctx.restore();
+					}
+				}
 			}
 		};
 	}
@@ -463,6 +514,23 @@
 												: start;
 								return `${key ? labelFor(key, start, end) : item.dataset.label}: ${money(item.parsed.y ?? 0)}`;
 							},
+							afterLabel: (item) => {
+								const value = item.parsed.y ?? 0;
+								const purchases = purchasesAt(item.datasetIndex, item.dataIndex);
+								if (hideAmounts || value >= 0 || !purchases.length) return [];
+								const total = purchases.reduce((sum, purchase) => sum + purchase.cashback, 0);
+								const lines = [
+									`Recorded cashback: ${money(total)} (${formatPercent(total / -value)} of bar)`
+								];
+								for (const purchase of purchases.slice(0, 4)) {
+									const label =
+										purchase.label.length > 32 ? purchase.label.slice(0, 31) + '…' : purchase.label;
+									lines.push(`${label}: ${formatPercent(purchase.rate)}`);
+								}
+								if (purchases.length > 4)
+									lines.push(`+${purchases.length - 4} purchases · use a smaller bucket`);
+								return lines;
+							},
 							footer: (items) => {
 								// the Net row already IS the total - don't double-count it
 								const total = tooltipTotal(items);
@@ -479,7 +547,10 @@
 					}
 				}
 			},
-			plugins: [markerPlugin(chartTheme)]
+			plugins: [
+				...(cashback?.size ? [cashbackPlugin(chartTheme.ink)] : []),
+				markerPlugin(chartTheme)
+			]
 		});
 	}
 
@@ -507,6 +578,7 @@
 		void format;
 		void tickFormat;
 		void markers;
+		void cashback;
 		render();
 	});
 </script>

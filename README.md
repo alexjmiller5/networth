@@ -15,7 +15,9 @@ component at a time.
 
 Use **Saved views** to name the current filters and recall them in the same
 browser. Select **Last updated** in the header to see each account's latest
-finance review date.
+finance review date. Turn on **Cashback** for per-bucket Money bars by
+category or trip to hatch recorded purchase cashback. Hover a bar for its
+cashback percentage and the rates behind it.
 
 ## Data path
 

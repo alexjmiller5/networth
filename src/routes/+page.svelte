@@ -22,6 +22,8 @@
 	import BalanceChart from '$lib/components/BalanceChart.svelte';
 	import RewardChart from '$lib/components/RewardChart.svelte';
 	import type { Rewards } from '$lib/finance/rewards';
+	import type { PurchaseCashback } from '$lib/finance/cashback';
+	import IconCashBanknote from '@tabler/icons-svelte/icons/cash-banknote';
 	import RangeSlider from '$lib/components/RangeSlider.svelte';
 	import * as Select from '$lib/components/ui/select';
 	import * as Popover from '$lib/components/ui/popover';
@@ -82,7 +84,11 @@
 	import type { Account, AssetClass, GroupBy, AccountCoverage } from '$lib/finance/types';
 	import type { Estate } from '$lib/finance/assemble';
 	import { readSavedViews, writeSavedViews, type SavedView } from '$lib/finance/saved-views';
-	type RewardData = Rewards & { typedUnavailable: boolean; savedAt: string | null };
+	type RewardData = Rewards & {
+		typedUnavailable: boolean;
+		savedAt: string | null;
+		purchaseCashback?: PurchaseCashback[] | null;
+	};
 
 	let { data }: { data: Estate & { savedAt: string | null } } = $props();
 	// Noncash assets chart like balance-only accounts; snapshots saved before them have none.
@@ -217,8 +223,17 @@
 		})
 	);
 	const showRewards = $derived(controls.chartData === 'rewards');
+	const cashbackEligible = $derived(
+		!showRewards &&
+			(controls.groupBy === 'category' || controls.groupBy === 'trip') &&
+			controls.kind === 'bar' &&
+			controls.presentation === 'chart' &&
+			controls.cumulativeChoice !== true
+	);
+	const showCashback = $derived(cashbackEligible && controls.showCashback);
 	$effect(() => {
-		if (showRewards && !rewardData && !rewardsLoading && !rewardsError) void loadRewards();
+		if ((showRewards || showCashback) && !rewardData && !rewardsLoading && !rewardsError)
+			void loadRewards();
 	});
 	let savedViews = $state(untrack(() => readSavedViews(storage)));
 	let viewName = $state('');
@@ -275,7 +290,8 @@
 			viewState,
 			data.coverage,
 			data.valuations ?? [],
-			tripData
+			tripData,
+			showCashback ? (rewardData?.purchaseCashback ?? undefined) : undefined
 		)
 	);
 	/** Price date (and carried NAV age) behind an investment account's value at the shown end date. */
@@ -452,6 +468,7 @@
 			return;
 		}
 		if (controls.groupBy === 'trip') void loadTrips(true);
+		if (showCashback) void loadRewards(true);
 		refreshing = true;
 		refreshError = '';
 		try {
@@ -762,6 +779,14 @@
 				><IconChartLine size={16} />14-day average</Button
 			>
 
+			<Button
+				variant={controls.showCashback ? 'default' : 'outline'}
+				class="min-h-9"
+				aria-pressed={controls.showCashback}
+				onclick={() => (controls.showCashback = !controls.showCashback)}
+				><IconCashBanknote size={16} />Cashback</Button
+			>
+
 			<Select.Root
 				type="single"
 				value={accountStatus}
@@ -868,6 +893,19 @@
 			</Button>
 		{/if}
 
+		{#if controls.showCashback}
+			<p class="text-xs text-muted-foreground" role="status">
+				{!cashbackEligible
+					? 'To show cashback, choose By category or By trip, Bars, and per-bucket flow.'
+					: rewardsLoading
+						? 'Loading purchase cashback…'
+						: rewardsError || rewardData?.purchaseCashback == null
+							? 'Purchase cashback is unavailable. Use Refresh to retry.'
+							: !view.cashback?.size
+								? 'No recorded purchase cashback for these filters.'
+								: 'Hatching shows recorded purchase cashback.'}
+			</p>
+		{/if}
 		{@render chartRange()}
 		{#if groupBy === 'category' && drillPath.length}
 			<nav aria-label="Category breadcrumb" class="flex flex-wrap items-center gap-1 text-sm">
@@ -973,6 +1011,7 @@
 		{:else}
 			<BalanceChart
 				data={view.data}
+				cashback={view.cashback}
 				average={view.average}
 				averageLabel={view.cumulative
 					? view.isFlow

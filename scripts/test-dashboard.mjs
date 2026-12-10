@@ -81,6 +81,7 @@ const rewardChart = 'canvas[aria-label^="Example Points rewards"]';
 const mode = '[aria-label="Chart data"]';
 const rewards = {
 	legacyBalances: [],
+	purchaseCashback: [{ source: 'example', sourceId: 'purchase', amount: 3 }],
 	programs: [
 		{
 			id: 'example-program',
@@ -124,11 +125,32 @@ try {
       const initial = { hideAmounts: true, bucket: 'week', activePreset: 'ALL' };
       if (!localStorage.getItem('networth-ui')) localStorage.setItem('networth-ui', JSON.stringify(initial));
       window.rewardReads = 0;
+			window.hatches = [];
+			window.testMouse = null;
+			addEventListener("mousemove", (event) => { window.testMouse = [event.clientX,event.clientY,event.target.tagName]; }, true);
+			window.chartText = [];
+			const draw = CanvasRenderingContext2D.prototype;
+			const oldRect = draw.rect, oldStroke = draw.stroke, oldText = draw.fillText;
+			draw.rect = function(x, y, w, h) {
+				this.testRect = { x, y, w, h };
+				return oldRect.apply(this, arguments);
+			};
+			draw.stroke = function() {
+				if (this.globalAlpha === 0.75 && this.testRect) window.hatches.push(this.testRect);
+				return oldStroke.apply(this, arguments);
+			};
+			draw.fillText = function(text) {
+				window.chartText.push(text);
+				return oldText.apply(this, arguments);
+			};
       const originalFetch = window.fetch;
       window.fetch = async (input, options) => {
         const path = new URL(typeof input === 'string' ? input : input.url, location.href).pathname;
         if (path === '/api/finance') return Response.json({
-          accounts: [], txns: [], categories: [],
+          accounts: [{ id: 'card', bank: 'Example bank', name: 'Example card', type: 'credit_card', currency: 'USD' }],
+          txns: [{ source: 'example', source_id: 'purchase', date: '2030-01-20', amount: -100,
+            account_id: 'card', name: 'Example store', category: 'Travel', categoryKind: 'spending' }],
+          categories: [{ id: 'travel', name: 'Travel', kind: 'spending', icon: '', sort: 0 }],
           coverage: [
             {account_id:'older-account', asOf:'2030-01-08T16:00:00Z', status:'verified', basis:'money', reasons:[]},
             {account_id:'latest-account', asOf:'2030-02-01T18:00:00Z', valuedAsOf:'2030-02-13', status:'verified', basis:'money', reasons:[]},
@@ -262,8 +284,43 @@ try {
 	await choose('rewards');
 	await until(`document.querySelector(${JSON.stringify(rewardChart)})`);
 	assert.equal(await evaluate('window.rewardReads'), 1, 'Switching back uses loaded observations');
+	await choose('money');
+	await selectOption('Accounts', 'all');
+	await selectOption('Group by', 'category');
+	await until("document.body.innerText.includes('Net flow')");
+	await evaluate(
+		`[...document.querySelectorAll('button')].find(b => b.innerText.trim() === 'Show amounts').click()`
+	);
+	await evaluate(
+		`[...document.querySelectorAll('button')].find(b => b.innerText.trim() === 'Cashback').click()`
+	);
+	await until('window.hatches.length > 0');
+	const point = await evaluate(`(async () => {
+		const canvas = document.querySelector(${JSON.stringify(moneyChart)});
+		canvas.scrollIntoView({block: 'center', behavior: 'instant'});
+		await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		const chart = canvas.getBoundingClientRect();
+		const hatch = window.hatches.at(-1);
+		return {x: chart.left + hatch.x + hatch.w/2, y: chart.top + chart.height/2};
+	})()`);
+	await until(
+		`document.elementFromPoint(${point.x}, ${point.y}) === document.querySelector(${JSON.stringify(moneyChart)})`
+	);
+	await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
+	try {
+		await until(`window.chartText.includes('Recorded cashback: $3.00 (3% of bar)')`);
+	} catch (error) {
+		console.error({
+			point,
+			actualMouse: await evaluate('window.testMouse'),
+			lastCanvasText: await evaluate('window.chartText.slice(-30)')
+		});
+		throw error;
+	}
+	assert.ok(await evaluate(`window.chartText.includes('Example store: 3%')`));
+
 	console.log(
-		'PASS: chart modes, account review dates, saved views, marker lanes, and mobile layout'
+		'PASS: chart modes, account review dates, saved views, marker lanes, cashback hatching and tooltip, and mobile layout'
 	);
 } finally {
 	if (injection) await send('Page.removeScriptToEvaluateOnNewDocument', { identifier: injection });
