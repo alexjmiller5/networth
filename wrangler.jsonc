@@ -37,6 +37,6 @@
 	],
 	// Daily price cache refresh (worker.js `scheduled`), after US mutual fund NAVs post.
 	"triggers": { "crons": ["30 2 * * *"] },
-	"vars": { "SOMA_MARKER_CUTOVER": "enabled" },
+	"vars": { "SOMA_MARKER_BACKEND": "soma" },
 	"secrets": { "required": ["SOMA_HUB_TOKEN", "SOMA_MARKER_HUB_TOKEN", "TIINGO_API_KEY"] }
 }

@@ -6,7 +6,7 @@ interface __BaseEnv_Env {
 	PRICES_DB: D1Database;
 	ESTATE_CACHE_DB: D1Database;
 	ASSETS: Fetcher;
-	SOMA_MARKER_CUTOVER: "enabled";
+	SOMA_MARKER_BACKEND: "soma";
 	SOMA_HUB_TOKEN: string;
 	SOMA_MARKER_HUB_TOKEN: string;
 	TIINGO_API_KEY: string;
