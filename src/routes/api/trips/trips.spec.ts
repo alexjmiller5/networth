@@ -6,9 +6,18 @@ const event = (fetch: typeof globalThis.fetch) =>
 		fetch,
 		platform: { env: { SOMA_HUB_URL: 'https://hub.test', SOMA_HUB_TOKEN: 'synthetic-only' } }
 	}) as never;
-it('projects registered dated claims and settlement identities without raw stream bodies', async () => {
+it('projects current Soma trip dates and settlements without reading an archive', async () => {
 	const hub = fakeHub({
-		trips: [{ id: 't1', name: 'Trip one' }],
+		trips: [
+			{
+				id: 't1',
+				name: 'Trip one',
+				status: 'Completed',
+				start_on: '2026-01-01',
+				end_on: '2026-01-03',
+				cities: ['Synthetic city']
+			}
+		],
 		provenance: [
 			{
 				id: 'edge',
@@ -20,25 +29,10 @@ it('projects registered dated claims and settlement identities without raw strea
 			}
 		]
 	});
-	const fetch = (async (url: string, init: RequestInit) =>
-		url.includes('/streams/')
-			? Response.json({
-					entries: [
-						{
-							id: 'landing',
-							body: JSON.stringify([
-								{
-									notion_id: 't1',
-									start: '2026-01-01',
-									end: '2026-01-03',
-									cities: ['Synthetic city']
-								}
-							])
-						}
-					],
-					next_cursor: null
-				})
-			: hub.fetch(url, init)) as typeof globalThis.fetch;
+	const fetch = (async (url: string, init: RequestInit) => {
+		expect(url).not.toContain('/streams/');
+		return hub.fetch(url, init);
+	}) as typeof globalThis.fetch;
 	const response = await GET(event(fetch));
 	const data = await response.json();
 	expect(response.headers.get('cache-control')).toBe('private, no-store');

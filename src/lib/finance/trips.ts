@@ -126,34 +126,30 @@ function day(value: unknown): string {
 		throw Error('Invalid trip date');
 	return value;
 }
-export function tripRegistry(
-	rows: Record<string, unknown>[],
-	claims: Record<string, unknown>[]
-): Trip[] {
-	const live = rows.filter((r) => r.deleted_at == null);
-	const trips = new Map(
-		live.map((r) => {
-			if (typeof r.id !== 'string' || !r.id || typeof r.name !== 'string' || !r.name)
-				throw Error('Invalid trip identity');
-			return [r.id, { id: r.id, name: r.name, intervals: [] } as Trip] as const;
-		})
-	);
-	if (trips.size !== live.length) throw Error('Duplicate trip identity');
-	for (const c of claims) {
-		if (typeof c.notion_id !== 'string' || !c.notion_id) throw Error('Invalid trip claim identity');
-		const start = day(c.start),
-			end = day(c.end);
-		if (start > end) throw Error('Invalid trip interval');
-		if (c.start_tst != null && c.start_tst !== Date.parse(start) / 1000)
-			throw Error('Invalid trip boundary');
-		if (c.end_tst != null && c.end_tst !== Date.parse(end) / 1000 + 86400)
-			throw Error('Invalid trip boundary');
-		const trip = trips.get(c.notion_id);
-		if (!trip) continue;
-		if (!trip.intervals.some((r) => r.start === start && r.end === end))
-			trip.intervals.push({ start, end });
+export function tripRegistry(rows: Record<string, unknown>[]): Trip[] {
+	const seen = new Set<string>();
+	const trips: Trip[] = [];
+	for (const row of rows) {
+		if (row.deleted_at != null) continue;
+		const { id, name, status, start_on, end_on } = row;
+		if (typeof id !== 'string' || !id || typeof name !== 'string' || !name)
+			throw Error('Invalid trip identity');
+		if (seen.has(id)) throw Error('Duplicate trip identity');
+		seen.add(id);
+		const intervals: Trip['intervals'] = [];
+		if (
+			(status === 'Completed' || status === 'In Progress') &&
+			start_on != null &&
+			end_on != null
+		) {
+			const start = day(start_on);
+			const end = day(end_on);
+			if (start > end) throw Error('Invalid trip interval');
+			intervals.push({ start, end });
+		}
+		trips.push({ id, name, intervals });
 	}
-	return [...trips.values()].sort((a, b) => a.id.localeCompare(b.id));
+	return trips.sort((a, b) => a.id.localeCompare(b.id));
 }
 export function tripLabel(key: string, data?: TripData): string {
 	if (key === AMBIGUOUS_TRIP) return 'Ambiguous trips';

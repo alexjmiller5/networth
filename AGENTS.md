@@ -45,16 +45,13 @@ protects the site and every API route.
 - By trip is a flow grouping in the same graph and Overview. It lazily reads
   /api/trips through the existing configured Soma URL and dedicated read token;
   ordinary finance loads retain their cursor/cache path. The trip endpoint reads
-  registered names and filtered settlement provenance through readEstate, plus
-  bounded GET location_trips/records pages. It returns normalized intervals and
-  identities only, never original stream bodies or credentials. Trip read failure
+  registered names, current trip dates, and filtered settlement provenance through
+  readEstate. It returns normalized intervals and identities only. Trip read failure
   is a non-cacheable error; prior saved trip data stays labelled and available.
 - Each eligible owned flow belongs to one trip series, Unassigned, or temporary
   Ambiguous trips. A unique valid settlement trip link takes precedence over
-  dates, without changing flow eligibility. Overlapping dates, conflicting
-  interval versions or conflicting/unavailable explicit targets stay ambiguous.
-  Opaque landing IDs do not establish ingestion chronology; identical intervals
-  deduplicate by stable trip ID, and conflicting versions are never first-match.
+  dates, without changing flow eligibility. Dates provide attribution for completed and in-progress trips. Overlapping dates
+  and conflicting or unavailable explicit targets stay ambiguous.
   The inline review lists candidate names and stable transaction/share references.
   `expense_trip_assignments` supplies owner-confirmed current decisions for one
   exact unsplit ledger identity or owned share. A nonnull decision takes precedence

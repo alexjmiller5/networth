@@ -35,7 +35,7 @@ export const TXN_COLUMNS = [
 // routes share one cached copy (another list would re-pull the table in full).
 export const COLUMNS: Record<string, string[]> = {
 	networth_presets: ['id', 'name', 'description', 'schema_version', 'filters', 'deleted_at'],
-	trips: ['id', 'name', 'deleted_at'],
+	trips: ['id', 'name', 'status', 'start_on', 'end_on', 'deleted_at'],
 	expense_trip_assignments: [
 		'id',
 		'piece_kind',

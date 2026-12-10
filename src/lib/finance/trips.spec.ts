@@ -96,19 +96,36 @@ it('uses consistent valid settlement provenance ahead of dates and diagnoses con
 	expect(tripFor(row, { trips, settlements: { 'bank:x': ['t1', 't2'] } }).key).toBe(AMBIGUOUS_TRIP);
 	expect(tripFor(row, { trips, settlements: { 'bank:x': ['missing'] } }).key).toBe(AMBIGUOUS_TRIP);
 });
-it('deduplicates identical interval claims without guessing chronology from opaque landing IDs', () => {
-	const claims = [
-		{ notion_id: 't1', trip: 'Old label', start: '2026-01-01', end: '2026-01-03' },
-		{ notion_id: 't1', trip: 'Retitled', start: '2026-01-01', end: '2026-01-03' },
-		{ notion_id: 't1', trip: 'Retitled', start: '2026-01-02', end: '2026-01-04' }
-	];
-	const registry = tripRegistry([{ id: 't1', name: 'Current label' }], claims);
-	expect(registry[0].name).toBe('Current label');
-	expect(registry[0].intervals).toHaveLength(2);
-	expect(tripFor(row, { trips: registry, settlements: {} }).reason).toBe('Conflicting trip dates');
-	expect(() =>
-		tripRegistry([{ id: 't1', name: 'Trip' }], [{ ...claims[0], end: '2026-02-30' }])
-	).toThrow();
+it('uses the current date range only for completed or in-progress journeys', () => {
+	const completed = {
+		id: 't1',
+		name: 'Current label',
+		status: 'Completed',
+		start_on: '2026-01-01',
+		end_on: '2026-01-03'
+	};
+	const registry = tripRegistry([
+		completed,
+		{ ...completed, id: 't2', status: 'Planned' },
+		{ ...completed, id: 't3', end_on: null },
+		{ ...completed, id: 't4', deleted_at: '2026-01-01' },
+		{ ...completed, id: 't5', status: 'In Progress' }
+	]);
+	expect(registry[0]).toEqual({
+		id: 't1',
+		name: 'Current label',
+		intervals: [{ start: '2026-01-01', end: '2026-01-03' }]
+	});
+	expect(registry.slice(1).map((trip) => [trip.id, trip.intervals.length])).toEqual([
+		['t2', 0],
+		['t3', 0],
+		['t5', 1]
+	]);
+	expect(() => tripRegistry([{ ...completed, end_on: '2026-02-30' }])).toThrow('Invalid trip date');
+	expect(() => tripRegistry([{ ...completed, end_on: '2025-01-01' }])).toThrow(
+		'Invalid trip interval'
+	);
+	expect(() => tripRegistry([completed, completed])).toThrow('Duplicate trip identity');
 });
 
 it('does not confuse a registered trip ID with a diagnostic bucket', () => {
