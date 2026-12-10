@@ -211,6 +211,11 @@ try {
 	);
 	const markers = 'button[aria-label*="Hidden marker"]';
 	await until(`document.querySelectorAll(${JSON.stringify(markers)}).length === 2`);
+	assert.equal(
+		await evaluate(`document.querySelector('[aria-label="Markers in view"]') === null`),
+		true,
+		'Chart markers have no separate list below the chart'
+	);
 	assert.ok(
 		await evaluate(
 			`new Set([...document.querySelectorAll(${JSON.stringify(markers)})].map(node => node.style.top)).size === 2`

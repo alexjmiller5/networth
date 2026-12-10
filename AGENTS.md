@@ -236,10 +236,10 @@ protects the site and every API route.
 - Marker dates are UTC calendar labels. An optional inclusive end date creates
   a range; points/ranges anchor to their containing chart buckets after exact
   selected-date filtering. Overlapping labels use separate vertical lanes,
-  including when they share a bucket. Markers remain accessible in the in-view
-  list.
-- Concealment hides marker free text in labels, tooltips, accessible names and
-  lists, and disables the editor. Dates/relative geometry can remain visible.
+  including when they share a bucket. Chart labels expose each marker's date
+  and title on hover or focus.
+- Concealment hides marker free text in labels, tooltips and accessible names, and
+  disables the editor. Dates/relative geometry can remain visible.
 - D1 provisioning uses `scripts/cf-d1.py` and project-owned operator credentials.
   Apply schema migrations under deployment approval before code requires them.
   CI retains its Workers-only credential; it does not provision or migrate D1.

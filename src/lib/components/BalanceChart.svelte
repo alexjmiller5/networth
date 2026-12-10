@@ -608,17 +608,6 @@
 	</MarkerTooltip.Provider>
 </div>
 
-{#if visibleMarkers.length}
-	<details class="mt-2 text-xs text-muted-foreground">
-		<summary class="cursor-pointer py-2">Markers in view ({visibleMarkers.length})</summary>
-		<ul class="max-h-40 space-y-1 overflow-y-auto py-2" aria-label="Markers in view">
-			{#each [...visibleMarkers].sort((a, b) => a.date.localeCompare(b.date)) as marker (marker.id)}
-				<li class="break-words">{markerText(marker, hideAmounts)}</li>
-			{/each}
-		</ul>
-	</details>
-{/if}
-
 <div
 	class="mt-3 flex max-h-48 flex-wrap justify-center gap-x-3 gap-y-1 overflow-y-auto"
 	aria-label="Chart legend"
