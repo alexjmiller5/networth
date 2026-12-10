@@ -52,7 +52,8 @@ protects the site and every API route.
   Ambiguous trips. A unique valid settlement trip link takes precedence over
   dates, without changing flow eligibility. Dates provide attribution for completed and in-progress trips. Overlapping dates
   and conflicting or unavailable explicit targets stay ambiguous.
-  The inline review lists candidate names and stable transaction/share references.
+  Payroll, gifts and issuer cashback deposits stay unassigned without explicit
+  trip evidence. Trip-linked credits can use the same exact-piece assignments.
   `expense_trip_assignments` supplies owner-confirmed current decisions for one
   exact unsplit ledger identity or owned share. A nonnull decision takes precedence
   over dates; disagreement with applicable settlement evidence stays ambiguous.
@@ -84,14 +85,14 @@ protects the site and every API route.
   icon) under Wallets & rewards, and in its category when grouped by category.
 - The chart data dropdown switches between Money and Rewards on the dashboard.
   Both share the date preset, range, bucket, amount concealment, plot
-  dimensions, and background. Chart actions sit immediately above the range
-  picker. Money shows
+  dimensions, and background. Chart actions share the bottom filter row above the range picker. Money shows
   balances by account, bank, type or asset class, and net flows by category or
   trip. Internal transfers affect balances only. Overview uses closing balances
   or period flow totals. Unavailable amounts remain distinct from zero.
   The Accounts selector restricts the chart and headline to open or closed
   accounts. Filtering must not change an entity's palette slot.
-- The Cashback toggle hatches the recorded cashback share of a spending bar.
+- The Cashback toggle draws one diagonal stripe band at the bottom of each
+  spending stack, proportional to recorded cashback.
   Use only posted USD earning heads explicitly linked to one eligible
   purchase. Never allocate statement totals or unvalued points to purchases.
   Owned shares inherit the original purchase rate. The overlay leaves flow

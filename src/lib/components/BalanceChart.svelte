@@ -216,49 +216,61 @@
 		};
 	}
 
-	const purchasesAt = (series: number, index: number) =>
-		cashback?.get(data.series[series]?.key)?.get(data.dates[index]) ?? [];
+	const cashbackColumns = $derived(
+		cashback?.size
+			? data.dates.map((date, index) => {
+					const segments = data.series.filter((series) => (series.data[index] ?? 0) < 0);
+					const spending = segments.reduce((sum, series) => sum - series.data[index]!, 0);
+					const purchases = segments.flatMap((series) => cashback.get(series.key)?.get(date) ?? []);
+					return {
+						spending,
+						purchases,
+						amount: purchases.reduce((sum, purchase) => sum + purchase.cashback, 0)
+					};
+				})
+			: []
+	);
 	const formatPercent = new Intl.NumberFormat('en-US', {
 		style: 'percent',
 		maximumFractionDigits: 2
 	}).format;
-	function cashbackPlugin(ink: string): Plugin {
+	function cashbackPlugin(ink: string, surface: string): Plugin {
 		return {
 			id: 'cashbackHatching',
 			afterDatasetsDraw(c) {
-				const ctx = c.ctx;
-				for (const [seriesIndex, series] of data.series.entries()) {
-					if (!cashback?.has(series.key)) continue;
-					for (const [index, element] of c.getDatasetMeta(seriesIndex).data.entries()) {
-						if (!(element instanceof BarElement) || (series.data[index] ?? 0) >= 0) continue;
-						const amount = purchasesAt(seriesIndex, index).reduce(
-							(sum, row) => sum + row.cashback,
-							0
-						);
-						if (amount <= 0) continue;
-						const { x, y, base, width } = element.getProps(['x', 'y', 'base', 'width'], true);
-						if (x === null || y === null) continue;
-						const share = cashbackShare(amount, series.data[index]!);
-						const height = Math.abs(base - y) * share;
-						const top = Math.min(y, y + (base - y) * share);
-						const left = x - width / 2;
-						ctx.save();
-						ctx.beginPath();
-						ctx.rect(left, top, width, height);
-						ctx.clip();
-						ctx.strokeStyle = ink;
-						ctx.globalAlpha = 0.75;
-						ctx.lineWidth = 1;
-						ctx.beginPath();
-						for (let offset = -height; offset <= width; offset += 5) {
-							ctx.moveTo(left + offset, top);
-							ctx.lineTo(left + offset + height, top + height);
-							ctx.moveTo(left + width - offset, top);
-							ctx.lineTo(left + width - offset - height, top + height);
-						}
-						ctx.stroke();
-						ctx.restore();
+				const { ctx, scales } = c;
+				const baseline = scales.y.getPixelForValue(0);
+				for (const [index, column] of cashbackColumns.entries()) {
+					if (column.amount <= 0) continue;
+					const element = c.getDatasetMeta(0).data[index];
+					if (!(element instanceof BarElement)) continue;
+					const { x, width } = element.getProps(['x', 'width'], true);
+					if (x === null || width <= 0) continue;
+					const bottom = scales.y.getPixelForValue(-column.spending);
+					const height = (bottom - baseline) * cashbackShare(column.amount, column.spending);
+					const top = bottom - height;
+					const left = x - width / 2;
+					const radius = Math.min(3, height, width / 2);
+					ctx.save();
+					ctx.beginPath();
+					ctx.roundRect(left, top, width, height, [0, 0, radius, radius]);
+					ctx.clip();
+					ctx.fillStyle = surface;
+					ctx.globalAlpha = 0.8;
+					ctx.fillRect(left, top, width, height);
+					ctx.beginPath();
+					ctx.rect(left, top, width, height);
+					ctx.clip();
+					ctx.strokeStyle = ink;
+					ctx.globalAlpha = 0.75;
+					ctx.lineWidth = 1.4;
+					ctx.beginPath();
+					for (let offset = -height; offset <= width; offset += 5) {
+						ctx.moveTo(left + offset, bottom);
+						ctx.lineTo(left + offset + height, top);
 					}
+					ctx.stroke();
+					ctx.restore();
 				}
 			}
 		};
@@ -512,13 +524,12 @@
 												: start;
 								return `${key ? labelFor(key, start, end) : item.dataset.label}: ${money(item.parsed.y ?? 0)}`;
 							},
-							afterLabel: (item) => {
-								const value = item.parsed.y ?? 0;
-								const purchases = purchasesAt(item.datasetIndex, item.dataIndex);
-								if (hideAmounts || value >= 0 || !purchases.length) return [];
-								const total = purchases.reduce((sum, purchase) => sum + purchase.cashback, 0);
+							afterBody: (items) => {
+								const column = cashbackColumns[items[0]?.dataIndex];
+								if (hideAmounts || !column?.purchases.length) return [];
+								const { amount, spending, purchases } = column;
 								const lines = [
-									`Recorded cashback: ${money(total)} (${formatPercent(total / -value)} of bar)`
+									`Recorded cashback: ${money(amount)} (${formatPercent(amount / spending)} of bar)`
 								];
 								for (const purchase of purchases.slice(0, 4)) {
 									const label =
@@ -546,7 +557,7 @@
 				}
 			},
 			plugins: [
-				...(cashback?.size ? [cashbackPlugin(chartTheme.ink)] : []),
+				...(cashback?.size ? [cashbackPlugin(chartTheme.ink, chartTheme.surface)] : []),
 				markerPlugin(chartTheme)
 			]
 		});

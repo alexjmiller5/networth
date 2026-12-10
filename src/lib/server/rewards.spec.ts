@@ -229,6 +229,6 @@ it('returns only recorded USD cashback linked to one posted purchase', async () 
 		}))
 	}));
 	expect((await loadRewards(input(fake.fetch, estate))).purchaseCashback).toEqual([
-		{ source: 'bank', sourceId: 'purchase', amount: 3 }
+		{ source: 'bank', sourceId: 'purchase', componentId: 'c', date: '2030-01-02', amount: 3 }
 	]);
 });

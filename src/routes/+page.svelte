@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { onMount, untrack } from 'svelte';
+	import { onMount, untrack, type Snippet } from 'svelte';
 	import IconMapPin from '@tabler/icons-svelte/icons/map-pin';
 	import {
 		tripKey,
@@ -191,9 +191,9 @@
 			...data.points.map((p) => p.scrapedAt.slice(0, 10)),
 			...data.coverage.map((c) => c.asOf?.slice(0, 10)),
 			...(data.valuations ?? []).map((v) => v.end),
+			...(rewardData?.purchaseCashback ?? []).map((purchase) => purchase.date),
 			...(rewardData?.programs ?? []).flatMap((p) =>
 				p.components.flatMap((c) => [
-					...c.balances.map((b) => b.source_date ?? (b.source_as_of ?? b.scraped_at).slice(0, 10)),
 					...c.events.map((e) => e.event_date),
 					...(c.statements?.periods ?? []).map((p) => p.closing)
 				])
@@ -501,46 +501,140 @@
 
 <Seo title="networth" description="Money over time, across every account." />
 
-{#snippet chartRange()}
-	<div class="flex flex-col gap-2">
-		<div
-			class="flex flex-wrap items-center justify-end gap-2"
-			role="group"
-			aria-label="Chart actions"
+{#snippet spendingFilters()}
+	<div class="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label="Spending filters">
+		<Button
+			variant={controls.showCashback ? 'default' : 'outline'}
+			class="min-h-9"
+			aria-pressed={controls.showCashback}
+			onclick={() => (controls.showCashback = !controls.showCashback)}
+			><IconCashBanknote size={16} />Cashback</Button
 		>
-			{#if !showRewards}<Button
+
+		<Select.Root
+			type="single"
+			value={accountStatus}
+			onValueChange={(value) => {
+				controls.accountStatuses =
+					value === 'open' || value === 'closed' ? [value] : [...ACCOUNT_STATUSES];
+			}}
+		>
+			<Select.Trigger class="min-h-9" aria-label="Accounts">
+				<IconBuildingBank size={16} class="text-muted-foreground" />{accountStatusLabel}
+			</Select.Trigger>
+			<Select.Content>
+				<Select.Item value="all" label="All accounts" />
+				<Select.Item value="open" label="Open accounts" />
+				<Select.Item value="closed" label="Closed accounts" />
+			</Select.Content>
+		</Select.Root>
+
+		<DropdownMenu.Root>
+			<DropdownMenu.Trigger>
+				{#snippet child({ props })}
+					<Button
+						{...props}
+						variant={excluded.length ? 'default' : 'outline'}
+						size="sm"
+						class="min-h-9 font-normal"
+						aria-label="Series"
+					>
+						<IconFilter size={16} class={excluded.length ? '' : 'text-muted-foreground'} />
+						{excluded.length === 0 ? 'All series' : `Hiding ${excluded.length}`}
+						<IconChevronDown size={16} class={excluded.length ? '' : 'text-muted-foreground'} />
+					</Button>
+				{/snippet}
+			</DropdownMenu.Trigger>
+			<DropdownMenu.Content class="max-h-96 w-64 overflow-y-auto">
+				<div class="sticky top-0 z-10 bg-popover pb-2">
+					<Input bind:value={search} aria-label="Search series" placeholder="Search series" />
+				</div>
+				{#each filterKeys as key (key)}
+					{@const label = labelFor(key)}
+					{@const friendPaid = key === FRIEND_PAID && groupBy !== 'category' && groupBy !== 'trip'}
+					<DropdownMenu.CheckboxItem
+						checked={!excluded.includes(key)}
+						disabled={!view.applicable.includes(key)}
+						closeOnSelect={false}
+						aria-label={friendPaid ? label : undefined}
+						aria-describedby={friendPaid ? 'friend-paid-description' : undefined}
+						textValue={label}
+						onCheckedChange={() => toggleSeries(key)}
+					>
+						{#if iconFor(key)}<span
+								class="series-icon mr-1.5"
+								style:mask-image={`url("${iconFor(key)}")`}
+								aria-hidden="true"
+							></span>{:else}{@const Icon = iconComponent(key)}<Icon
+								size={16}
+								class="mr-1.5"
+							/>{/if}
+						<span>
+							{label}
+							{#if friendPaid}
+								<span id="friend-paid-description" class="block text-xs text-muted-foreground">
+									Your share of an expense someone else paid, with no linked account transaction.
+									Points-paid and Benefit-paid spending have their own series.
+								</span>
+							{/if}
+						</span>
+					</DropdownMenu.CheckboxItem>
+				{/each}
+				{#if excluded.length > 0}
+					<DropdownMenu.Separator />
+					<DropdownMenu.Item
+						onclick={() => (controls.hidden = { ...controls.hidden, [groupBy]: [] })}
+						>Show all</DropdownMenu.Item
+					>
+				{/if}
+			</DropdownMenu.Content>
+		</DropdownMenu.Root>
+	</div>
+{/snippet}
+
+{#snippet chartRange(filters: Snippet)}
+	<div class="flex flex-col gap-2">
+		<div class="flex flex-wrap items-center justify-between gap-2">
+			{@render filters()}
+			<div
+				class="ml-auto flex max-w-full flex-wrap items-center justify-end gap-2"
+				role="group"
+				aria-label="Chart actions"
+			>
+				{#if !showRewards}<Button
+						variant="outline"
+						class="min-h-9"
+						disabled={controls.hideAmounts || !markersLoaded}
+						title={controls.hideAmounts
+							? 'Show amounts to edit marker text'
+							: markersLoaded
+								? 'Add or edit event markers'
+								: 'Loading markers'}
+						onclick={() => (markersOpen = true)}><IconFlag size={16} />Markers</Button
+					>{/if}
+				<Button
 					variant="outline"
 					class="min-h-9"
-					disabled={controls.hideAmounts || !markersLoaded}
-					title={controls.hideAmounts
-						? 'Show amounts to edit marker text'
-						: markersLoaded
-							? 'Add or edit event markers'
-							: 'Loading markers'}
-					onclick={() => (markersOpen = true)}><IconFlag size={16} />Markers</Button
-				>{/if}
-			<Button
-				variant="outline"
-				class="min-h-9"
-				aria-pressed={controls.hideAmounts}
-				title="Conceal amounts on this device; account names and chart shapes stay visible"
-				onclick={() => (controls.hideAmounts = !controls.hideAmounts)}
-			>
-				{#if controls.hideAmounts}<IconEye size={16} />Show amounts{:else}<IconEyeOff
+					aria-pressed={controls.hideAmounts}
+					title="Conceal amounts on this device; account names and chart shapes stay visible"
+					onclick={() => (controls.hideAmounts = !controls.hideAmounts)}
+				>
+					{#if controls.hideAmounts}<IconEye size={16} />Show amounts{:else}<IconEyeOff
+							size={16}
+						/>Hide amounts{/if}
+				</Button>
+				<Button
+					variant="outline"
+					class="min-h-9"
+					title="Reload the latest data from the hub; this does not start a bank sync"
+					onclick={refresh}
+					disabled={refreshing || rewardsLoading}
+					><IconRefresh
 						size={16}
-					/>Hide amounts{/if}
-			</Button>
-			<Button
-				variant="outline"
-				class="min-h-9"
-				title="Reload the latest data from the hub; this does not start a bank sync"
-				onclick={refresh}
-				disabled={refreshing || rewardsLoading}
-				><IconRefresh
-					size={16}
-					class={refreshing || rewardsLoading ? 'animate-spin' : ''}
-				/>{refreshing || rewardsLoading ? 'Refreshing' : 'Refresh'}</Button
-			>
+						class={refreshing || rewardsLoading ? 'animate-spin' : ''}
+					/>{refreshing || rewardsLoading ? 'Refreshing' : 'Refresh'}</Button
+				>
+			</div>
 		</div>
 		{#if refreshError}<p class="text-sm text-destructive" role="alert">{refreshError}</p>{/if}
 		<RangeSlider
@@ -780,94 +874,6 @@
 				onclick={() => (controls.showAverage = !controls.showAverage)}
 				><IconChartLine size={16} />14-day average</Button
 			>
-
-			<Button
-				variant={controls.showCashback ? 'default' : 'outline'}
-				class="min-h-9"
-				aria-pressed={controls.showCashback}
-				onclick={() => (controls.showCashback = !controls.showCashback)}
-				><IconCashBanknote size={16} />Cashback</Button
-			>
-
-			<Select.Root
-				type="single"
-				value={accountStatus}
-				onValueChange={(value) => {
-					controls.accountStatuses =
-						value === 'open' || value === 'closed' ? [value] : [...ACCOUNT_STATUSES];
-				}}
-			>
-				<Select.Trigger class="min-h-9" aria-label="Accounts">
-					<IconBuildingBank size={16} class="text-muted-foreground" />{accountStatusLabel}
-				</Select.Trigger>
-				<Select.Content>
-					<Select.Item value="all" label="All accounts" />
-					<Select.Item value="open" label="Open accounts" />
-					<Select.Item value="closed" label="Closed accounts" />
-				</Select.Content>
-			</Select.Root>
-
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger>
-					{#snippet child({ props })}
-						<Button
-							{...props}
-							variant={excluded.length ? 'default' : 'outline'}
-							size="sm"
-							class="min-h-9 font-normal"
-							aria-label="Series"
-						>
-							<IconFilter size={16} class={excluded.length ? '' : 'text-muted-foreground'} />
-							{excluded.length === 0 ? 'All series' : `Hiding ${excluded.length}`}
-							<IconChevronDown size={16} class={excluded.length ? '' : 'text-muted-foreground'} />
-						</Button>
-					{/snippet}
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Content class="max-h-96 w-64 overflow-y-auto">
-					<div class="sticky top-0 z-10 bg-popover pb-2">
-						<Input bind:value={search} aria-label="Search series" placeholder="Search series" />
-					</div>
-					{#each filterKeys as key (key)}
-						{@const label = labelFor(key)}
-						{@const friendPaid =
-							key === FRIEND_PAID && groupBy !== 'category' && groupBy !== 'trip'}
-						<DropdownMenu.CheckboxItem
-							checked={!excluded.includes(key)}
-							disabled={!view.applicable.includes(key)}
-							closeOnSelect={false}
-							aria-label={friendPaid ? label : undefined}
-							aria-describedby={friendPaid ? 'friend-paid-description' : undefined}
-							textValue={label}
-							onCheckedChange={() => toggleSeries(key)}
-						>
-							{#if iconFor(key)}<span
-									class="series-icon mr-1.5"
-									style:mask-image={`url("${iconFor(key)}")`}
-									aria-hidden="true"
-								></span>{:else}{@const Icon = iconComponent(key)}<Icon
-									size={16}
-									class="mr-1.5"
-								/>{/if}
-							<span>
-								{label}
-								{#if friendPaid}
-									<span id="friend-paid-description" class="block text-xs text-muted-foreground">
-										Your share of an expense someone else paid, with no linked account transaction.
-										Points-paid and Benefit-paid spending have their own series.
-									</span>
-								{/if}
-							</span>
-						</DropdownMenu.CheckboxItem>
-					{/each}
-					{#if excluded.length > 0}
-						<DropdownMenu.Separator />
-						<DropdownMenu.Item
-							onclick={() => (controls.hidden = { ...controls.hidden, [groupBy]: [] })}
-							>Show all</DropdownMenu.Item
-						>
-					{/if}
-				</DropdownMenu.Content>
-			</DropdownMenu.Root>
 		{/if}
 	</div>
 
@@ -895,6 +901,7 @@
 			</Button>
 		{/if}
 
+		{@render chartRange(spendingFilters)}
 		{#if controls.showCashback}
 			<p class="text-xs text-muted-foreground" role="status">
 				{!cashbackEligible
@@ -904,11 +911,12 @@
 						: rewardsError || rewardData?.purchaseCashback == null
 							? 'Purchase cashback is unavailable. Use Refresh to retry.'
 							: !view.cashback?.size
-								? 'No recorded purchase cashback for these filters.'
-								: 'Hatching shows recorded purchase cashback.'}
+								? rewardData.purchaseCashback.length
+									? 'No recorded purchase cashback for these filters.'
+									: 'No purchase-level cashback has been recorded. Statement earnings are in Rewards.'
+								: 'Diagonal stripes show recorded purchase cashback.'}
 			</p>
 		{/if}
-		{@render chartRange()}
 		{#if groupBy === 'category' && drillPath.length}
 			<nav aria-label="Category breadcrumb" class="flex flex-wrap items-center gap-1 text-sm">
 				<Button
@@ -1058,36 +1066,6 @@
 				>
 					Could not refresh trips. Previous trip information is still shown.
 				</p>{/if}
-			{#if view.tripReviews.length}
-				<details class="rounded-lg border p-3">
-					<summary class="cursor-pointer text-sm font-medium"
-						>Review {view.tripReviews.length} ambiguous {view.tripReviews.length === 1
-							? 'entry'
-							: 'entries'}</summary
-					>
-					<p class="mt-2 text-xs text-muted-foreground">
-						Each amount counts once in Ambiguous trips. Review the candidate trips and use the
-						expense reference when telling your agent the definitive trip.
-					</p>
-					<ul class="mt-3 divide-y">
-						{#each view.tripReviews as entry}
-							<li class="space-y-1 py-3 text-sm">
-								<div class="flex flex-wrap justify-between gap-2">
-									<span>{entry.date} · {entry.description}</span><span class="font-mono"
-										>{money(entry.amount)}</span
-									>
-								</div>
-								<p class="text-xs text-muted-foreground">
-									{entry.reason}: {entry.candidates.map((c) => c.name).join(', ')}
-								</p>
-								<p class="break-all text-xs text-muted-foreground">
-									Reference: <code>{entry.reference}</code>
-								</p>
-							</li>
-						{/each}
-					</ul>
-				</details>
-			{/if}
 			{#if view.staleTripAssignments.length}
 				<details class="rounded-lg border p-3">
 					<summary class="cursor-pointer text-sm font-medium"

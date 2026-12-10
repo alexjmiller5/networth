@@ -1,3 +1,4 @@
+import { isCashbackRedemption } from './trips';
 import { cashbackBars, type PurchaseCashback } from './cashback';
 import {
 	assignmentMatches,
@@ -72,7 +73,7 @@ export const SOURCE_LABELS = {
 } as const;
 /** One measure choice: balances, or a flow direction (net = spending and income). */
 export type Measure = 'balances' | 'net' | 'spending' | 'income';
-export const REWARD_MEASURES = ['balances', 'activity', 'statements', 'rate'] as const;
+export const REWARD_MEASURES = ['purchases', 'activity', 'statements', 'rate'] as const;
 export type RewardMeasure = (typeof REWARD_MEASURES)[number];
 export interface RewardFilters {
 	component: string | null;
@@ -189,10 +190,10 @@ export function readControls(
 		chartData: choice(saved.chartData, ['money', 'rewards'], 'money'),
 		rewardFilters: {
 			component: typeof reward.component === 'string' ? reward.component : null,
-			measure: choice(reward.measure, REWARD_MEASURES, 'balances'),
+			measure: choice(reward.measure, REWARD_MEASURES, 'purchases'),
 			lens: choice(reward.lens, ['units', 'dollars'], 'units'),
 			hidden: {
-				balances: strings(rewardHidden.balances),
+				purchases: strings(rewardHidden.purchases),
 				activity: strings(rewardHidden.activity),
 				statements: strings(rewardHidden.statements),
 				rate: strings(rewardHidden.rate)
@@ -412,8 +413,17 @@ export function buildView(
 			? state.categoryNode
 			: '';
 	const path = node ? lineage(tree, node) : [];
+	const tripOf = (txn: Txn) => {
+		const category = tree.byName.get(txn.category ?? '');
+		const root = category ? lineage(tree, category.id)[0]?.name : undefined;
+		return tripFor(
+			txn,
+			tripData,
+			!isCashbackRedemption(txn) && root !== 'Jobs' && root !== 'Gifts'
+		);
+	};
 	const keyOf = (t: Txn) => {
-		if (groupBy === 'trip') return tripFor(t, tripData).key;
+		if (groupBy === 'trip') return tripOf(t).key;
 		if (groupBy === 'category') return t.category && drillKey(tree, node, t.category);
 		if (t.standalone)
 			return t.benefitPaid ? BENEFITS_PAID : t.fundedBy ? REWARDS_PAID : FRIEND_PAID;
@@ -626,7 +636,7 @@ export function buildView(
 								: 'income'
 							: t.categoryKind;
 					if (mode !== 'signed' && kind !== mode) return [];
-					const result = tripFor(t, tripData);
+					const result = tripOf(t);
 					if (result.key !== AMBIGUOUS_TRIP) return [];
 					return [
 						{

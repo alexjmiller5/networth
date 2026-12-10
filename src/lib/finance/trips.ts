@@ -73,7 +73,8 @@ export function assignmentMatches(a: TripAssignment, t: Txn): boolean {
 }
 export function tripFor(
 	t: Txn,
-	data?: TripData
+	data?: TripData,
+	allowDateMatch = true
 ): { key: string; candidates: string[]; reason: string } {
 	if (!data || data.unavailable)
 		return { key: UNAVAILABLE_TRIP, candidates: [], reason: 'Trip data unavailable' };
@@ -104,6 +105,8 @@ export function tripFor(
 			reason: 'Conflicting or unavailable trip links'
 		};
 	}
+	if (!allowDateMatch)
+		return { key: UNASSIGNED_TRIP, candidates: [], reason: 'Not inferred from dates alone' };
 	const candidates = data.trips.filter((x) =>
 		x.intervals.some((r) => t.date >= r.start && t.date <= r.end)
 	);
@@ -156,4 +159,9 @@ export function tripLabel(key: string, data?: TripData): string {
 	if (key === UNASSIGNED_TRIP) return 'Unassigned';
 	if (key === UNAVAILABLE_TRIP) return 'Trip data unavailable';
 	return data?.trips.find((t) => tripKey(t.id) === key)?.name ?? 'Unavailable trip';
+}
+
+/** An issuer redemption moves rewards into the ledger, independent of any trip dates. */
+export function isCashbackRedemption(txn: Txn): boolean {
+	return txn.amount > 0 && txn.source === 'bofa' && /\bDES:CASHREWARD\b/i.test(txn.name ?? '');
 }

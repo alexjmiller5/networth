@@ -196,10 +196,13 @@ export async function loadRewards(input: {
 						}) !== 'purchase'
 					)
 						continue;
-					purchaseCashback.set(ref, {
+					const purchaseKey = JSON.stringify([component.id, ref]);
+					purchaseCashback.set(purchaseKey, {
 						source: purchase.source,
 						sourceId: purchase.source_id,
-						amount: (purchaseCashback.get(ref)?.amount ?? 0) + amount
+						componentId: component.id,
+						date: purchase.date,
+						amount: (purchaseCashback.get(purchaseKey)?.amount ?? 0) + amount
 					});
 				}
 			}

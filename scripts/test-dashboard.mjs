@@ -81,7 +81,22 @@ const rewardChart = 'canvas[aria-label^="Example Points rewards"]';
 const mode = '[aria-label="Chart data"]';
 const rewards = {
 	legacyBalances: [],
-	purchaseCashback: [{ source: 'example', sourceId: 'purchase', amount: 3 }],
+	purchaseCashback: [
+		{
+			source: 'example',
+			sourceId: 'purchase',
+			componentId: 'example-points',
+			date: '2030-01-20',
+			amount: 3
+		},
+		{
+			source: 'example',
+			sourceId: 'second-purchase',
+			componentId: 'example-points',
+			date: '2030-01-20',
+			amount: 4
+		}
+	],
 	programs: [
 		{
 			id: 'example-program',
@@ -89,8 +104,9 @@ const rewards = {
 			components: [
 				{
 					id: 'example-points',
-					role: 'redeemable',
-					unit: 'points',
+					role: 'cash_reward',
+					unit: 'USD',
+					currency: 'USD',
 					balanceGroups: [{ basis: 'available', status: 'available' }],
 					balances: [
 						{
@@ -119,6 +135,8 @@ let injection;
 try {
 	await send('Page.enable');
 	await send('Page.bringToFront');
+	await send('Page.navigate', { url: 'about:blank' });
+
 	await send('Storage.clearDataForOrigin', { origin: new URL(url).origin, storageTypes: 'all' });
 	({ identifier: injection } = await send('Page.addScriptToEvaluateOnNewDocument', {
 		source: `
@@ -131,12 +149,32 @@ try {
 			window.chartText = [];
 			const draw = CanvasRenderingContext2D.prototype;
 			const oldRect = draw.rect, oldStroke = draw.stroke, oldText = draw.fillText;
+			const oldBegin = draw.beginPath, oldMove = draw.moveTo, oldLine = draw.lineTo, oldClear = draw.clearRect;
+			draw.clearRect = function() {
+				if (this.canvas.getAttribute('aria-label')?.startsWith('Financial series')) window.hatches = [];
+				return oldClear.apply(this, arguments);
+			};
+			draw.beginPath = function() {
+				this.testDirections = [];
+				return oldBegin.apply(this, arguments);
+			};
+			draw.moveTo = function(x, y) {
+				this.testLineStart = { x, y };
+				return oldMove.apply(this, arguments);
+			};
+			draw.lineTo = function(x, y) {
+				const from = this.testLineStart;
+				if (from && from.x !== x && from.y !== y)
+					this.testDirections.push(Math.sign((y - from.y) / (x - from.x)));
+				this.testLineStart = { x, y };
+				return oldLine.apply(this, arguments);
+			};
 			draw.rect = function(x, y, w, h) {
 				this.testRect = { x, y, w, h };
 				return oldRect.apply(this, arguments);
 			};
 			draw.stroke = function() {
-				if (this.globalAlpha === 0.75 && this.testRect) window.hatches.push(this.testRect);
+				if (this.globalAlpha === 0.75 && this.testRect) window.hatches.push({ ...this.testRect, directions: this.testDirections });
 				return oldStroke.apply(this, arguments);
 			};
 			draw.fillText = function(text) {
@@ -149,8 +187,12 @@ try {
         if (path === '/api/finance') return Response.json({
           accounts: [{ id: 'card', bank: 'Example bank', name: 'Example card', type: 'credit_card', currency: 'USD' }],
           txns: [{ source: 'example', source_id: 'purchase', date: '2030-01-20', amount: -100,
-            account_id: 'card', name: 'Example store', category: 'Travel', categoryKind: 'spending' }],
-          categories: [{ id: 'travel', name: 'Travel', kind: 'spending', icon: '', sort: 0 }],
+            account_id: 'card', name: 'Example store', category: 'Travel', categoryKind: 'spending' },
+            { source: 'example', source_id: 'second-purchase', date: '2030-01-20', amount: -100,
+              account_id: 'card', name: 'Example cafe', category: 'Food', categoryKind: 'spending' }],
+          categories: [
+            { id: 'travel', name: 'Travel', kind: 'spending', icon: '', sort: 0 },
+            { id: 'food', name: 'Food', kind: 'spending', icon: '', sort: 1 }],
           coverage: [
             {account_id:'older-account', asOf:'2030-01-08T16:00:00Z', status:'verified', basis:'money', reasons:[]},
             {account_id:'latest-account', asOf:'2030-02-01T18:00:00Z', valuedAsOf:'2030-02-13', status:'verified', basis:'money', reasons:[]},
@@ -166,7 +208,7 @@ try {
           {id:'marker-1', date:'2030-01-20', end:null, title:'Example event'},
           {id:'marker-2', date:'2030-01-20', end:'2030-01-22', title:'Overlapping event'}
         ] });
-        if (path === '/api/rewards') { window.rewardReads++; if (sessionStorage.getItem('test-cache-rewards')) return new Response(null, { status: 503 }); return Response.json(${JSON.stringify(rewards)}); }
+        if (path === '/api/rewards') { window.rewardReads++; if (sessionStorage.getItem('test-cache-rewards')) return new Response(null, { status: 503 }); return Response.json(sessionStorage.getItem('test-no-purchase-cashback') ? {...${JSON.stringify(rewards)}, purchaseCashback: []} : ${JSON.stringify(rewards)}); }
         if (path.startsWith('/api/')) throw new Error('Unexpected API request: ' + path);
         return originalFetch(input, options);
       };
@@ -193,6 +235,29 @@ try {
 		await evaluate(actionsAboveDates),
 		'Money actions sit below the filters and above the right date picker'
 	);
+	await send('Emulation.setDeviceMetricsOverride', {
+		width: 1280,
+		height: 900,
+		deviceScaleFactor: 1,
+		mobile: false
+	});
+	await until('innerWidth === 1280');
+	assert.ok(
+		await evaluate(`(() => {
+		const account = document.querySelector('[aria-label="Accounts"]').getBoundingClientRect();
+		const actions = document.querySelector('[aria-label="Chart actions"]').getBoundingClientRect();
+		return Math.abs(account.top - actions.top) < 2 && account.right < actions.left;
+	})()`),
+		'Filters and actions share the same desktop row'
+	);
+	await send('Emulation.setDeviceMetricsOverride', {
+		width: 390,
+		height: 844,
+		deviceScaleFactor: 1,
+		mobile: false
+	});
+	await until('innerWidth === 390');
+
 	const updated = '[aria-label^="Last updated"]';
 	assert.equal(
 		await evaluate(`document.querySelector(${JSON.stringify(updated)})?.textContent?.trim()`),
@@ -290,7 +355,7 @@ try {
 	assert.equal(await evaluate('location.pathname'), '/');
 	assert.equal(await evaluate('document.querySelectorAll("canvas").length'), 1);
 	assert.equal(await evaluate('window.rewardReads'), 1);
-	assert.match(await evaluate('document.body.innerText'), /Example Points/);
+	assert.match(await evaluate('document.body.innerText'), /Example Points · purchase cashback/);
 	assert.ok(
 		await evaluate(actionsAboveDates),
 		'Rewards actions sit below the filters and above the right date picker'
@@ -329,6 +394,12 @@ try {
 		`[...document.querySelectorAll('button')].find(b => b.innerText.trim() === 'Cashback').click()`
 	);
 	await until('window.hatches.length > 0');
+	assert.equal(await evaluate('window.hatches.length'), 1, 'One stripe band per stacked bar');
+	assert.deepEqual(
+		await evaluate('[...new Set(window.hatches[0].directions)]'),
+		[-1],
+		'Stripes rise to the right'
+	);
 	const point = await evaluate(`(async () => {
 		const canvas = document.querySelector(${JSON.stringify(moneyChart)});
 		canvas.scrollIntoView({block: 'center', behavior: 'instant'});
@@ -342,7 +413,7 @@ try {
 	);
 	await send('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point });
 	try {
-		await until(`window.chartText.includes('Recorded cashback: $3.00 (3% of bar)')`);
+		await until(`window.chartText.includes('Recorded cashback: $7.00 (3.5% of bar)')`);
 	} catch (error) {
 		console.error({
 			point,
@@ -352,6 +423,15 @@ try {
 		throw error;
 	}
 	assert.ok(await evaluate(`window.chartText.includes('Example store: 3%')`));
+	assert.ok(await evaluate(`window.chartText.includes('Example cafe: 4%')`));
+
+	await evaluate("sessionStorage.setItem('test-no-purchase-cashback', 'yes')");
+	const cashbackPage = await evaluate('performance.timeOrigin');
+	await send('Page.reload');
+	await until(
+		`performance.timeOrigin !== ${cashbackPage} && document.body.innerText.includes('No purchase-level cashback has been recorded. Statement earnings are in Rewards.')`
+	);
+	await evaluate("sessionStorage.removeItem('test-no-purchase-cashback')");
 
 	await choose('rewards');
 	await until(`document.querySelector(${JSON.stringify(rewardChart)})`);
