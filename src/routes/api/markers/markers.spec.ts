@@ -56,6 +56,20 @@ const event = (method: string, body?: unknown, origin = 'https://dashboard.examp
 	}) as Parameters<typeof POST>[0];
 
 describe('owned marker API', () => {
+	it('exports the marker source and consumed draft IDs for migration from one snapshot', async () => {
+		const created = await read<Marker>(await POST(event('POST', input)));
+		const removedId = 'bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb';
+		await POST(event('POST', { ...input, id: removedId }));
+		await DELETE(event('DELETE', { id: removedId, revision: 1 }));
+		const response = await GET({
+			...event('GET'),
+			url: new URL('https://dashboard.example/api/markers?migration=source')
+		});
+		expect(response.status).toBe(200);
+		expect(response.headers.get('cache-control')).toBe('private, no-store');
+		expect(await response.json()).toEqual({ markers: [created], deletedIds: [removedId] });
+		expect(await (await GET(event('GET'))).json()).toEqual({ markers: [created] });
+	});
 	it('persists individual markers, updates with a revision and deletes without affecting siblings', async () => {
 		const created = await POST(event('POST', input));
 		expect(created.status).toBe(201);

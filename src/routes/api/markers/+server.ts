@@ -17,10 +17,27 @@ const identity = (body: Record<string, unknown>) => {
 	return { id: body.id, revision: body.revision as number };
 };
 
-export const GET: RequestHandler = async ({ platform }) => {
+export const GET: RequestHandler = async ({ platform, url }) => {
 	const db = platform?.env.MARKERS_DB;
 	if (!db) return unavailable();
 	try {
+		if (url.searchParams.get('migration') === 'source') {
+			// A single SQLite read captures live rows and consumed IDs at the same point.
+			const { results } = await db
+				.prepare(
+					`SELECT ${columns}, 0 AS deleted FROM markers
+					 UNION ALL SELECT id, NULL, NULL, NULL, NULL, 1 FROM deleted_marker_ids
+					 ORDER BY deleted, date, title, id`
+				)
+				.all<(Marker & { deleted: 0 }) | { id: string; deleted: 1 }>();
+			const markers: Marker[] = [];
+			const deletedIds: string[] = [];
+			for (const { deleted, ...row } of results) {
+				if (deleted) deletedIds.push(row.id);
+				else markers.push(row as Marker);
+			}
+			return json({ markers, deletedIds }, { headers });
+		}
 		const { results } = await db
 			.prepare(`SELECT ${columns} FROM markers ORDER BY date, title, id`)
 			.all<Marker>();
