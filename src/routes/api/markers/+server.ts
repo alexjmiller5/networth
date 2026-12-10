@@ -1,5 +1,6 @@
 import { json, type RequestHandler } from '@sveltejs/kit';
 import { parseMarker, type Marker } from '$lib/finance/markers';
+import { somaMarkerIdentity, somaMarkers } from '$lib/server/soma-markers';
 
 const headers = { 'cache-control': 'private, no-store' };
 const failure = (status: number, error: string) => json({ error }, { status, headers });
@@ -18,9 +19,15 @@ const identity = (body: Record<string, unknown>) => {
 };
 
 export const GET: RequestHandler = async ({ platform, url }) => {
-	const db = platform?.env.MARKERS_DB;
-	if (!db) return unavailable();
+	const env = platform?.env;
+	const db = env?.MARKERS_DB;
 	try {
+		if (env?.SOMA_MARKER_BACKEND === 'soma' && url.searchParams.get('migration') !== 'source') {
+			const markers = await somaMarkers(env.SOMA_HUB_URL, env.SOMA_MARKER_HUB_TOKEN).list();
+			return json({ markers }, { headers });
+		}
+		if (!db || (env?.SOMA_MARKER_BACKEND && !['d1', 'soma'].includes(env.SOMA_MARKER_BACKEND)))
+			return unavailable();
 		if (url.searchParams.get('migration') === 'source') {
 			// A single SQLite read captures live rows and consumed IDs at the same point.
 			const { results } = await db
@@ -55,7 +62,14 @@ const mutate: RequestHandler = async ({ platform, request, url }) => {
 	const text = await request.text();
 	if (new TextEncoder().encode(text).length > 8192)
 		return failure(413, 'Marker request is too large.');
+	const env = platform?.env;
+	if (env?.SOMA_MARKER_BACKEND && !['d1', 'soma'].includes(env.SOMA_MARKER_BACKEND))
+		return unavailable();
+	const useSoma = env?.SOMA_MARKER_BACKEND === 'soma';
+	const conflict = () =>
+		failure(409, 'This marker changed or was deleted. Reload markers before trying again.');
 	let body: Record<string, unknown>;
+	let somaKey: ReturnType<typeof somaMarkerIdentity> | undefined;
 	let marker: ReturnType<typeof parseMarker> | undefined;
 	let key: ReturnType<typeof identity> | undefined;
 	try {
@@ -67,7 +81,10 @@ const mutate: RequestHandler = async ({ platform, request, url }) => {
 			const { id: _id, ...fields } = body;
 			marker = parseMarker(fields);
 		} else {
-			key = identity(body);
+			if (useSoma) {
+				if (typeof body.revision === 'number') return conflict();
+				somaKey = somaMarkerIdentity(body);
+			} else key = identity(body);
 			const { id: _id, revision: _revision, ...fields } = body;
 			if (request.method === 'PUT') marker = parseMarker(fields);
 			else if (Object.keys(fields).length) throw new Error('Unexpected marker field.');
@@ -75,9 +92,28 @@ const mutate: RequestHandler = async ({ platform, request, url }) => {
 	} catch (e) {
 		return failure(400, e instanceof SyntaxError ? 'Invalid JSON.' : (e as Error).message);
 	}
-	const db = platform?.env.MARKERS_DB;
-	if (!db) return unavailable();
+	const db = env?.MARKERS_DB;
 	try {
+		if (useSoma) {
+			const store = somaMarkers(env.SOMA_HUB_URL, env.SOMA_MARKER_HUB_TOKEN);
+			if (request.method === 'POST') {
+				const created = await store.create(key!.id, marker!);
+				return created
+					? json(created.marker, { status: created.created ? 201 : 200, headers })
+					: failure(
+							409,
+							'This draft was already saved with different content or deleted. Reload markers or start a new draft.'
+						);
+			}
+			if (request.method === 'PUT') {
+				const row = await store.update(somaKey!.id, somaKey!.revision, marker!);
+				return row ? json(row, { headers }) : conflict();
+			}
+			return (await store.remove(somaKey!.id, somaKey!.revision))
+				? new Response(null, { status: 204, headers })
+				: conflict();
+		}
+		if (!db) return unavailable();
 		if (request.method === 'POST') {
 			const row = await db
 				.prepare(

@@ -28,7 +28,7 @@ class HubTokenTest(unittest.TestCase):
             (tools / 'op').write_text('#!/bin/sh\nshift 3\nexec "$@"\n')
             (tools / 'bunx').write_text(
                 '#!/usr/bin/env python3\nimport json, os, sys\n'
-                'names = ("SOMA_HUB_TOKEN", "TIINGO_API_KEY")\n'
+                'names = ("SOMA_HUB_TOKEN", "SOMA_MARKER_HUB_TOKEN", "TIINGO_API_KEY")\n'
                 'assert all(os.environ[n] not in " ".join(sys.argv) for n in names)\n'
                 'body = sys.stdin.read()\n'
                 'assert body in [os.environ[n] for n in names] + ["".join(f"{n}={os.environ[n]}\\n" for n in names)], body\n'
@@ -37,7 +37,12 @@ class HubTokenTest(unittest.TestCase):
             for path in tools.iterdir():
                 path.chmod(0o700)
             env = {**os.environ, 'PATH': f'{directory}:{os.environ["PATH"]}'}
-            good = {'SOMA_HUB_TOKEN': 'fixture-only', 'TIINGO_API_KEY': 'fixture-key'}
+            good = {
+                'SOMA_HUB_URL': 'https://hub.test',
+                'SOMA_HUB_TOKEN': 'fixture-only',
+                'SOMA_MARKER_HUB_TOKEN': 'fixture-marker',
+                'TIINGO_API_KEY': 'fixture-key',
+            }
             for name in good:
                 for value in ('', 'CHANGEME', 'op://unresolved/reference', 'invalid\nvalue'):
                     result = subprocess.run(['bash', str(script), '--deploy'], env={**env, **good, name: value}, capture_output=True, text=True)
@@ -45,10 +50,10 @@ class HubTokenTest(unittest.TestCase):
                     self.assertEqual(result.stdout, '')
             result = subprocess.run(['bash', str(script)], env={**env, **good}, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual([json.loads(line) for line in result.stdout.splitlines()], [['wrangler', 'secret', 'put', 'SOMA_HUB_TOKEN'], ['wrangler', 'secret', 'put', 'TIINGO_API_KEY']])
+            self.assertEqual([json.loads(line) for line in result.stdout.splitlines()], [['wrangler', 'secret', 'put', 'SOMA_HUB_TOKEN'], ['wrangler', 'secret', 'put', 'SOMA_MARKER_HUB_TOKEN'], ['wrangler', 'secret', 'put', 'TIINGO_API_KEY']])
             result = subprocess.run(['bash', str(script), '--deploy', '--dry-run'], env={**env, **good}, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            self.assertEqual(json.loads(result.stdout), ['wrangler', 'deploy', '--secrets-file', '/dev/stdin', '--dry-run'])
+            self.assertEqual(json.loads(result.stdout), ['wrangler', 'deploy', '--var', 'SOMA_HUB_URL:https://hub.test', '--secrets-file', '/dev/stdin', '--dry-run'])
 
 
 if __name__ == "__main__":

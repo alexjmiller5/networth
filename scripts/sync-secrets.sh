@@ -4,7 +4,7 @@
 # Values travel through environment/stdin only, never a file or argument.
 set -euo pipefail
 op run --env-file=.env.tpl -- bash -euc '
-  names=(SOMA_HUB_TOKEN TIINGO_API_KEY)
+  names=(SOMA_HUB_TOKEN SOMA_MARKER_HUB_TOKEN TIINGO_API_KEY)
   for name in "${names[@]}" SOMA_HUB_URL; do
     value="${!name:-}"
     if [[ -z "$value" || "$value" == CHANGEME || "$value" == op://* || "$value" == *$'"'"'\n'"'"'* ]]; then

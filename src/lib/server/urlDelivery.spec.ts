@@ -25,6 +25,7 @@ it('delivers the configured public URL as a variable and keeps runtime credentia
 				PATH: dir + ':' + process.env.PATH,
 				SOMA_HUB_URL: 'https://hub.test',
 				SOMA_HUB_TOKEN: 'test-token',
+				SOMA_MARKER_HUB_TOKEN: 'test-marker-token',
 				TIINGO_API_KEY: 'test-prices',
 				RECEIPT: receipt
 			},
@@ -36,7 +37,9 @@ it('delivers the configured public URL as a variable and keeps runtime credentia
 		const stdin = await readFile(receipt + '.stdin', 'utf8');
 		expect(args).toContain('--var\nSOMA_HUB_URL:https://hub.test');
 		expect(args).not.toContain('test-token');
+		expect(args).not.toContain('test-marker-token');
 		expect(stdin).toContain('SOMA_HUB_TOKEN=test-token');
+		expect(stdin).toContain('SOMA_MARKER_HUB_TOKEN=test-marker-token');
 		expect(stdin).not.toContain('SOMA_HUB_URL=');
 		expect(config).not.toMatch(/"SOMA_HUB_URL"\s*:/);
 	} finally {

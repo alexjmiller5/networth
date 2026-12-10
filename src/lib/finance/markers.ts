@@ -8,7 +8,7 @@ export interface MarkerInput {
 }
 export interface Marker extends MarkerInput {
 	id: string;
-	revision: number;
+	revision: number | string;
 }
 export const MARKER_TITLE_MAX = 200;
 export function parseMarker(value: unknown): MarkerInput {

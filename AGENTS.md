@@ -256,7 +256,7 @@ protects the site and every API route.
   balance reconciliation. Run `uv run --with httpx python scripts/test_provision.py`
   for credential provisioning and deployment transport checks.
 - `scripts/sync-secrets.sh --deploy` passes code and the runtime secrets
-  (`SOMA_HUB_TOKEN`, `TIINGO_API_KEY`) in one Wrangler deploy, with secret data on
+  (`SOMA_HUB_TOKEN`, `SOMA_MARKER_HUB_TOKEN`, `TIINGO_API_KEY`) in one Wrangler deploy, with secret data on
   stdin only. CI runs this after
   tests, static checks, formatting checks, and the production build.
 
@@ -268,13 +268,14 @@ protects the site and every API route.
 - `wrangler.jsonc` deploys `worker.js`, which wraps the SvelteKit Worker (the adapter
   writes it per `svelte.wrangler.jsonc`) with the cron handler; the cron calls the
   refresh route in-process, so it never crosses Cloudflare Access.
-- Interactive event markers use only this project's `MARKERS_DB` D1 binding
-  and `migrations/`. Creates carry a stable draft UUID for safe retries; reused
-  IDs with different content or deleted IDs conflict. Deletion retains only the
-  consumed ID to prevent stale creates from restoring deleted markers. The `/api/markers` CRUD interface checks revision predicates
-  atomically for updates/deletes and rejects foreign-origin writes. Never put
-  marker content in source, localStorage, the financial estate or another app's
-  resources. Missing storage is an explicit unavailable state.
+- Interactive markers default to the project's `MARKERS_DB` D1 binding.
+  `SOMA_MARKER_BACKEND=soma` selects the Soma adapter, using Networth's
+  `SOMA_MARKER_HUB_TOKEN` and standard Soma edit history. Activate it only
+  after the fenced D1 snapshot, including consumed draft IDs, matches Soma.
+  The separate finance reader credential stays read-only. The editor checks
+  revisions on updates and deletes, rejects foreign-origin writes, and uses
+  stable draft UUIDs to prevent duplicate creates or resurrection of deleted
+  records. Missing storage makes the editor unavailable.
 - Marker dates are UTC calendar labels. An optional inclusive end date creates
   a range; points/ranges anchor to their containing chart buckets after exact
   selected-date filtering. All markers remain accessible in the in-view list.
