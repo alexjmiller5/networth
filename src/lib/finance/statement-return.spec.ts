@@ -75,3 +75,28 @@ describe('statement return headline', () => {
 		expect(statementReturn(data, ['a'], '2030-01-10', '2030-01-31')).toBeNull();
 	});
 });
+
+it('uses the purchase denominator only for whole statements whose bonus treatment is supported', () => {
+	const statements = [
+		{ ...period('known', '2030-01-01', '2030-02-01', '50', '100'), purchaseEarned: '5' },
+		{
+			...period('no-purchase-earned', '2030-02-01', '2030-03-01', '30', '100'),
+			purchaseEarned: '0'
+		},
+		{ ...period('ambiguous', '2030-03-01', '2030-04-01', '20', '800'), purchaseEarned: null },
+		period('cached', '2030-04-01', '2030-05-01', '10', '200')
+	];
+	const data = [program('a', statements)];
+	expect(statementReturn(data, ['a'], '2030-01-01', '2030-04-30', 'purchase')).toMatchObject({
+		earned: '5',
+		spend: '200',
+		rate: '0.025',
+		periods: 2
+	});
+	expect(statementReturn(data, ['a'], '2030-01-01', '2030-04-30')).toMatchObject({
+		earned: '110',
+		spend: '1200',
+		periods: 4
+	});
+	expect(statementReturn(data, ['a'], '2030-03-01', '2030-04-30', 'purchase')).toBeNull();
+});

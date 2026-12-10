@@ -23,11 +23,18 @@
 	let savedAt = $state<string | null>(null);
 	let loading = $state(true);
 	let failed = $state(false);
-	const result = $derived(
+	let includeWelcome = $state(false);
+	const printed = $derived(
 		rewards && !rewards.typedUnavailable
 			? statementReturn(rewards.programs, cardIds, dateStart, dateEnd)
 			: null
 	);
+	const purchase = $derived(
+		rewards && !rewards.typedUnavailable
+			? statementReturn(rewards.programs, cardIds, dateStart, dateEnd, 'purchase')
+			: null
+	);
+	const result = $derived(includeWelcome ? printed : purchase);
 
 	async function load(refresh = false) {
 		loading = true;
@@ -52,6 +59,10 @@
 </script>
 
 <div class="max-w-sm space-y-1 pb-2 text-left text-xs text-muted-foreground">
+	<label class="flex min-h-9 items-center gap-2 text-foreground">
+		<input type="checkbox" bind:checked={includeWelcome} />
+		Use printed totals, including welcome bonuses
+	</label>
 	<p>{dateStart} to {dateEnd} · Covered statements only</p>
 	<div aria-live="polite">
 		{#if result}
@@ -96,7 +107,11 @@
 		{:else if loading}
 			<p>Loading statement earnings…</p>
 		{:else if rewards && !rewards.typedUnavailable}
-			<p>No usable whole USD-valued statements in this range.</p>
+			<p>
+				{!includeWelcome && printed
+					? 'No matched statements fully separate purchase earnings from bonuses.'
+					: 'No usable whole USD-valued statements in this range.'}
+			</p>
 		{:else if !failed}
 			<p>Statement earnings coverage is unavailable.</p>
 		{/if}
@@ -106,12 +121,18 @@
 			</p>
 		{/if}
 	</div>
+	{#if !includeWelcome && printed && printed.periods > (purchase?.periods ?? 0)}
+		<p>
+			{printed.periods - (purchase?.periods ?? 0)} additional matched statements in the printed view.
+		</p>
+	{/if}
 	{#if savedAt}
 		<p>Rewards data saved {new Date(savedAt).toLocaleString()}.</p>
 	{/if}
 	<p>
-		Uses full card purchases, including rent and fronted purchases. Printed earnings can include
-		welcome bonuses. Category, trip and transaction filters apply to the chart.
+		Uses full card purchases, including rent and fronted purchases. Ongoing return requires itemized
+		earnings and removes identified welcome bonuses. Category, trip and transaction filters apply to
+		the chart.
 	</p>
 	<div class="flex flex-wrap items-center gap-2">
 		<a href="/rewards" class="underline">Reward details</a>

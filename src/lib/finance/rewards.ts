@@ -938,7 +938,8 @@ export function statementReturn(
 	programs: StatementReturnProgram[],
 	cardIds: string[],
 	start: string,
-	end: string
+	end: string,
+	basis: 'printed' | 'purchase' = 'printed'
 ) {
 	const endExclusive = addDays(end, 1);
 	const windows = cardIds.flatMap((accountId) => {
@@ -967,7 +968,8 @@ export function statementReturn(
 				)
 			)
 				return [];
-			const reward = dollarValue(component, period.earned, program);
+			const earned = basis === 'purchase' ? period.purchaseEarned : period.earned;
+			const reward = earned == null ? null : dollarValue(component, earned, program);
 			return reward
 				? [
 						{

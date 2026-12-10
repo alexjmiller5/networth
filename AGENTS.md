@@ -196,7 +196,12 @@ protects the site and every API route.
   only from published `reward_terms` / `redemption_valuations`; unknown stays an
   explicit diagnostic, never zero. Owner dollars-per-unit values live in
   `MARKERS_DB.reward_values` (`/api/reward-values`), never Soma or git; legacy
-  snapshots remain explicitly untyped. See `docs/rewards.md`.
+  snapshots remain explicitly untyped. The dashboard's Statement reward return
+  defaults to ongoing purchase earnings in whole matching windows. Each
+  included statement's issuer line items must reconcile to the printed total
+  and identify all nonzero earnings as purchase earnings or an explicit
+  welcome award. Incomplete or ambiguous statements remain available in the
+  printed-total view. See `docs/rewards.md`.
 - Noncash refundable assets (Soma `assets` + `asset_events`, such as a
   security deposit) are owned principal that counts in net worth but is not
   spendable. `refundable-principal.ts` validates their complete dated events

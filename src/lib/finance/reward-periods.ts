@@ -31,6 +31,8 @@ export interface PeriodEarning {
 	endExclusive: string;
 	closing: string;
 	earned: string;
+	/** Fully itemized purchase earnings. Older cached responses omit this field. */
+	purchaseEarned?: string | null;
 	/** The statement's printed parts of `earned`, never added on top of it. */
 	parts: Record<Part, string | null>;
 	/** Net posted purchases in the window, card currency. */
@@ -65,7 +67,13 @@ const FEE =
 /** Rewards accrue on purchases net of refunds; payments, reward credits, fees and cash advances never earn. */
 export function spendKind(row: LedgerRow): SpendKind {
 	if (row.internal) return 'payment';
-	if (row.category === 'Cashback' || row.category === 'Transfer') return 'reward';
+	if (
+		row.category === 'Cashback' ||
+		row.category === 'Credit Card Cashback' ||
+		row.category === 'Credit Card Welcome Bonus' ||
+		row.category === 'Transfer'
+	)
+		return 'reward';
 	if (row.bank_category?.startsWith('Finance: Service Charges') || FEE.test(row.name ?? ''))
 		return 'fee';
 	if (
@@ -93,6 +101,40 @@ export function sumRewardAmounts(values: string[]): string | null {
 			return { coefficient: lift(a) + lift(b), scale };
 		})
 	);
+}
+
+// These issuer labels identify spend earnings or the specific new-account award.
+// Generic lines such as Other Bonus Earned may combine multiple awards.
+const purchaseLabels = new Set([
+	'base cash back earned',
+	'relationship bonus earned',
+	'category bonus earned',
+	'base earned this month',
+	'preferred rewards bonus',
+	'cash rewards',
+	'bonus-rstrnts, tv/stream, utils',
+	'earned points for mobile wallet spend',
+	'earned points for out-of-store spend',
+	'2 points earned on net purchases'
+]);
+const welcomeLabel = 'new account spend bonus';
+
+function purchaseEarnings(event: PeriodEvent, earned: string): string | null {
+	const parts = event.details?.base_bonus ?? [];
+	const total: string[] = [];
+	const purchase: string[] = [];
+	for (const part of parts) {
+		if (part.units === null) return null;
+		const units = exact(part.units);
+		const label = part.native_label?.trim().toLowerCase() ?? '';
+		if (units.coefficient < 0n) return null;
+		total.push(part.units);
+		if (units.coefficient === 0n || label === welcomeLabel) continue;
+		if (!purchaseLabels.has(label)) return null;
+		purchase.push(part.units);
+	}
+	if (sumRewardAmounts(total) !== canonical(exact(earned))) return null;
+	return sumRewardAmounts(purchase) ?? '0';
 }
 
 /** Observed statement earnings against net posted purchases in each statement window. */
@@ -132,6 +174,7 @@ export function statementEarnings(events: PeriodEvent[], rows: LedgerRow[]): Sta
 			endExclusive,
 			closing: h.event_date!,
 			earned: h.units_delta!,
+			purchaseEarned: purchaseEarnings(h, h.units_delta!),
 			parts: { base: parts('base'), bonus: parts('bonus'), other: parts('other') },
 			spend: money(spend),
 			rate: r,

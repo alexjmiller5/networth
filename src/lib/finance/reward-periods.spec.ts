@@ -37,6 +37,8 @@ describe('spendKind', () => {
 		expect(spendKind(txn())).toBe('purchase');
 		expect(spendKind(txn({ amount: 25, internal: true, category: 'Transfer' }))).toBe('payment');
 		expect(spendKind(txn({ amount: 30, category: 'Cashback' }))).toBe('reward');
+		expect(spendKind(txn({ amount: 30, category: 'Credit Card Cashback' }))).toBe('reward');
+		expect(spendKind(txn({ amount: 50, category: 'Credit Card Welcome Bonus' }))).toBe('reward');
 		expect(spendKind(txn({ amount: 67, category: 'Transfer' }))).toBe('reward');
 		expect(spendKind(txn({ amount: -0.2, bank_category: 'Finance: Service Charges/Fees' }))).toBe(
 			'fee'
@@ -85,6 +87,7 @@ describe('statementEarnings', () => {
 				endExclusive: '2030-01-23',
 				closing: '2030-01-22',
 				earned: '2',
+				purchaseEarned: null,
 				parts: { base: '1.2', bonus: '0.8', other: null },
 				spend: '100',
 				rate: '0.02',
@@ -102,6 +105,36 @@ describe('statementEarnings', () => {
 			to: '2030-01-22'
 		});
 		expect(result.asOf).toBe('2030-01-22');
+	});
+
+	it('removes an explicit new-account bonus and retains the full purchase promotion', () => {
+		const purchaseParts = [
+			{ kind: 'base' as const, units: '3.25', native_label: 'Cash Rewards' },
+			{ kind: 'bonus' as const, units: '8.75', native_label: 'Bonus-Rstrnts, TV/Stream, Utils' }
+		];
+		const welcome = {
+			kind: 'bonus' as const,
+			units: '50',
+			native_label: 'New Account Spend Bonus'
+		};
+		const earned = (
+			units_delta: string,
+			base_bonus: NonNullable<PeriodEvent['details']>['base_bonus']
+		) => statementEarnings([period({ units_delta, details: { base_bonus } })], [txn()]).periods[0];
+		expect(earned('62', [...purchaseParts, welcome])).toMatchObject({
+			earned: '62',
+			purchaseEarned: '12',
+			spend: '100'
+		});
+		expect(earned('12', purchaseParts).purchaseEarned).toBe('12');
+		expect(earned('50', [welcome]).purchaseEarned).toBe('0');
+		expect(earned('63', [...purchaseParts, welcome]).purchaseEarned).toBeNull();
+		expect(
+			earned('12', [{ ...purchaseParts[0], units: '12', native_label: 'Other Bonus Earned' }])
+				.purchaseEarned
+		).toBeNull();
+		expect(earned('62', [...purchaseParts, { ...welcome, units: null }]).purchaseEarned).toBeNull();
+		expect(earned('0', []).purchaseEarned).toBeNull();
 	});
 
 	it('windows by posting date: the first day counts, the exclusive end does not', () => {
