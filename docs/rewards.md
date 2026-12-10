@@ -11,9 +11,10 @@ The Rewards chart shows one program component and shares bucket, date
 range and amount visibility with Money. It has its own program, measure,
 units and series controls. The controls persist in the browser.
 
-- **Balances** plot each observation at its source date, or at its capture day when
-  the source gives no date. A bucket shows its closing observation; empty buckets stay
-  empty. Bases whose selection is in conflict, broken or incomplete are not plotted.
+- **Purchase cashback** sums posted dollar rewards linked to individual
+  purchases, bucketed by the original purchase date. Buckets without linked
+  records stay empty. Balance observations and statement totals do not fill
+  the gaps.
 - **Activity** plots posted event heads by event date, signed like the source:
   earnings above the axis, redemptions and expiry below.
 - **Statement earnings** (cards only) plots each statement's printed earned-this-period
