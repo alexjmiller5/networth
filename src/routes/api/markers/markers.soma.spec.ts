@@ -35,6 +35,7 @@ const event = (method: string, body?: unknown) =>
 const fakeHub = (reply: (route: string, body: Record<string, unknown>) => Response) => {
 	const fetch = vi.fn(async (input: URL, init: RequestInit) => {
 		expect(input.origin).toBe('https://soma.example');
+		expect(init.redirect).toBe('manual');
 		expect(new Headers(init.headers).get('authorization')).toBe('Bearer fixture-marker-token');
 		return reply(input.pathname, init.body ? JSON.parse(String(init.body)) : {});
 	});

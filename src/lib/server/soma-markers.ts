@@ -74,7 +74,7 @@ export function somaMarkers(base: string, token: string | undefined) {
 	const request = (path: string, body?: Record<string, unknown>) =>
 		fetch(new URL(path, hub), {
 			headers,
-			redirect: 'error',
+			redirect: 'manual',
 			signal: AbortSignal.timeout(10000),
 			...(body === undefined ? {} : { method: 'POST', body: JSON.stringify(body) })
 		});
