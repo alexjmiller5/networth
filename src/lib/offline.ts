@@ -7,7 +7,7 @@ export async function readDashboard<T>(
 		signal,
 		timeoutMs = 8000
 	}: { refresh?: boolean; signal?: AbortSignal; timeoutMs?: number } = {}
-): Promise<{ data: T; savedAt: string | null }> {
+): Promise<{ data: T; savedAt: string | null; fresh?: Promise<T | undefined> }> {
 	signal?.throwIfAborted();
 	let cache: Cache | undefined;
 	let saved: { data: T; savedAt: string | null } | undefined;
@@ -44,7 +44,7 @@ export async function readDashboard<T>(
 				response.redirected ||
 				!response.headers.get('content-type')?.includes('application/json')
 			) {
-				throw new Error('Could not refresh. Check your connection or use Reconnect to sign in.', {
+				throw new Error('Could not refresh. Check your connection or sign in again.', {
 					cause: response.status
 				});
 			}
@@ -79,8 +79,18 @@ export async function readDashboard<T>(
 			signal?.throwIfAborted();
 			return saved!;
 		}),
-		new Promise<typeof saved>((resolve) => {
-			fallback = setTimeout(() => resolve(saved), 750);
+		new Promise<{ data: T; savedAt: string | null; fresh: Promise<T | undefined> }>((resolve) => {
+			fallback = setTimeout(
+				() =>
+					resolve({
+						...saved,
+						fresh: network.then(
+							(result) => result.data,
+							() => undefined
+						)
+					}),
+				750
+			);
 		})
-	]).finally(() => clearTimeout(fallback)) as Promise<{ data: T; savedAt: string | null }>;
+	]).finally(() => clearTimeout(fallback));
 }

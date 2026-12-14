@@ -100,6 +100,7 @@ export interface Controls {
 	rewardFilters: RewardFilters;
 	hideAmounts: boolean;
 	showAverage: boolean;
+	showMarkers: boolean;
 	txnFilter: TransactionFilter;
 	presentation: 'chart' | 'overview';
 	accountStatuses: ('open' | 'closed')[];
@@ -241,6 +242,7 @@ export function readControls(
 		},
 		hideAmounts: saved.hideAmounts === true,
 		showAverage: saved.showAverage === true,
+		showMarkers: saved.showMarkers !== false,
 		presentation: choice(saved.presentation, ['chart', 'overview'], 'chart'),
 		accountStatuses: accountStatuses.length
 			? accountStatuses
@@ -263,7 +265,6 @@ export function readControls(
 		bucket: choice(saved.bucket, ['day', 'week', 'month', 'year'], 'day'),
 		groupBy,
 		balanceGroup:
-			groupBy === 'account' &&
 			typeof saved.balanceGroup === 'string' &&
 			Object.hasOwn(BALANCE_TYPE_LABELS, saved.balanceGroup)
 				? (saved.balanceGroup as BalanceType)
@@ -318,15 +319,14 @@ export function setMeasure(
 	};
 }
 
-/** Keep explicit flows when changing grouping, and retain the default automatic behavior. */
+/** Category and trip grouping require a flow. Compatible grouping changes keep the measure. */
 export function selectDashboardGroup(state: Controls, groupBy: GroupBy): Controls {
-	const measure =
-		groupBy === 'category' ||
-		groupBy === 'trip' ||
-		(state.measure === 'activity' && state.flows.length === 1)
-			? 'activity'
-			: 'balances';
-	return { ...state, groupBy, measure, balanceGroup: undefined };
+	const requiresFlow = groupBy === 'category' || groupBy === 'trip';
+	return {
+		...state,
+		...(requiresFlow && state.measure === 'balances' ? setMeasure(state, 'net') : {}),
+		groupBy
+	};
 }
 
 /** Names for the per-bucket and running-total choices: levels change, flows add up. */
@@ -405,7 +405,8 @@ export function buildView(
 		(a) =>
 			state.accountStatuses.includes(a.closed ? 'closed' : 'open') &&
 			state.assetClassFilter.includes(assetClass(a)) &&
-			state.balanceSources.includes(a.type === 'stored_value' ? 'rewards' : 'accounts')
+			state.balanceSources.includes(a.type === 'stored_value' ? 'rewards' : 'accounts') &&
+			(state.measure !== 'balances' || !state.balanceGroup || balanceType(a) === state.balanceGroup)
 	);
 	const ids = new Set(accounts.map((a) => a.id));
 	txns = txns.filter((t) =>
@@ -416,10 +417,6 @@ export function buildView(
 			: ids.has(t.account_id ?? '')
 	);
 	const { groupBy, bucket, dateStart: start, dateEnd: end } = state;
-	if (groupBy === 'account' && state.balanceGroup && state.measure === 'balances') {
-		accounts = accounts.filter((account) => balanceType(account) === state.balanceGroup);
-	}
-
 	const mode = state.flows.length === 1 ? state.flows[0] : 'signed';
 	const isFlow = state.measure === 'activity' || groupBy === 'category' || groupBy === 'trip';
 	const tree = categoryTree(categories);
@@ -453,13 +450,19 @@ export function buildView(
 	const kinds = new Set<CategoryKind>(
 		mode === 'signed' ? ['spending', 'income', 'unknown'] : [mode, 'unknown']
 	);
-	const node =
-		groupBy === 'category' &&
-		tree.children.has(state.categoryNode) &&
-		!excludedCategoryIds.has(state.categoryNode) &&
-		carries(tree, state.categoryNode, kinds)
-			? state.categoryNode
-			: '';
+	const categoryScopes =
+		groupBy === 'category'
+			? [...tree.children.keys()]
+					.filter((id) => id && !excludedCategoryIds.has(id) && carries(tree, id, kinds))
+					.map((id) => ({
+						id,
+						label: lineage(tree, id)
+							.map((category) => category.name)
+							.join(' › ')
+					}))
+					.sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id))
+			: [];
+	const node = categoryScopes.some(({ id }) => id === state.categoryNode) ? state.categoryNode : '';
 	const path = node ? lineage(tree, node) : [];
 	const tripOf = (txn: Txn) => {
 		const category = tree.byName.get(txn.category ?? '');
@@ -725,6 +728,7 @@ export function buildView(
 	return {
 		cashback,
 		categoryExclusionUnavailable,
+		categoryScopes,
 		excludedCategory,
 		tripReviews,
 		staleTripAssignments,

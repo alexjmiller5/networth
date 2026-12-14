@@ -11,7 +11,6 @@
 	import { cashbackShare, type CashbackBars } from '$lib/finance/cashback';
 	import { formatMoney, formatMoneyTick } from '$lib/finance/display';
 	import IconHelp from '@tabler/icons-svelte/icons/help';
-	import IconChevronRight from '@tabler/icons-svelte/icons/chevron-right';
 	import {
 		colorForSlot,
 		needsNet,
@@ -83,9 +82,6 @@
 		format?: (value: number) => string;
 		tickFormat?: (value: number) => string;
 		ariaLabel?: string;
-		/** Series with a breakdown: a click on their bars or legend chevron opens it. */
-		drillable?: string[];
-		onDrill?: (key: string) => void;
 	}
 	const {
 		markers = [],
@@ -110,9 +106,7 @@
 		iconComponent = () => IconHelp,
 		format,
 		tickFormat,
-		ariaLabel = 'Financial series for the selected date range',
-		drillable = [],
-		onDrill
+		ariaLabel = 'Financial series for the selected date range'
 	}: Props = $props();
 
 	let canvas: HTMLCanvasElement;
@@ -377,14 +371,6 @@
 			return url ? iconCanvas(url, color(key)) : 'rectRounded';
 		};
 		const showNet = kind !== 'bar' && needsNet(data, net);
-		// The exact segment under the pointer, not the whole index column the tooltip reads.
-		const drillTarget = (event: { native: Event | null }, c: Chart) => {
-			const hit = event.native
-				? c.getElementsAtEventForMode(event.native, 'nearest', { intersect: true }, true)[0]
-				: undefined;
-			const key = hit && data.series[hit.datasetIndex]?.key;
-			return key && drillable.includes(key) ? key : undefined;
-		};
 
 		// The net line lives in its own stack group so the stacked y-scale never
 		// adds it to the account bands - it plots the true total.
@@ -456,13 +442,6 @@
 				maintainAspectRatio: false,
 				animation: false,
 				interaction: { mode: 'index', intersect: false },
-				onClick: (event, _elements, c) => {
-					const key = drillTarget(event, c);
-					if (key) onDrill?.(key);
-				},
-				onHover: (event, _elements, c) => {
-					c.canvas.style.cursor = drillTarget(event, c) ? 'pointer' : '';
-				},
 				scales: {
 					x: {
 						type: 'time',
@@ -660,14 +639,6 @@
 					>{labelFor(key)}</span
 				>
 			</button>
-			{#if onDrill && drillable.includes(key)}<button
-					type="button"
-					class="-ml-1 flex h-9 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground disabled:opacity-40"
-					disabled={!applicable.includes(key)}
-					aria-label={`Show the ${labelFor(key)} breakdown`}
-					title={`Show the ${labelFor(key)} breakdown`}
-					onclick={() => onDrill(key)}><IconChevronRight size={14} /></button
-				>{/if}
 		</span>
 	{/each}
 </div>

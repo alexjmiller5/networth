@@ -224,6 +224,7 @@ try {
       const initial = { hideAmounts: true, bucket: 'week', activePreset: 'ALL' };
       if (!localStorage.getItem('networth-ui')) localStorage.setItem('networth-ui', JSON.stringify(initial));
       window.rewardReads = 0;
+      window.financeReads = 0;
 			window.hatches = [];
 			window.netOverlayPainted = new WeakSet();
 			window.testMouse = null;
@@ -272,7 +273,12 @@ try {
       const originalFetch = window.fetch;
       window.fetch = async (input, options) => {
         const path = new URL(typeof input === 'string' ? input : input.url, location.href).pathname;
-        if (path === '/api/finance') return Response.json({
+        if (path === '/api/finance') {
+          window.financeReads++;
+          if (sessionStorage.getItem('test-delay-finance')) {
+            await new Promise(resolve => { window.releaseFinance = resolve; });
+          }
+          return Response.json({
           accounts: [
             { id: 'card', bank: 'Example bank', name: 'Example card', type: 'credit_card', currency: 'USD' },
             { id: 'checking', bank: 'Example bank', name: 'Example checking', type: 'checking', currency: 'USD' }
@@ -284,7 +290,8 @@ try {
             { account_id: 'checking', date: '2030-01-20', amount: 300, synthetic: true }],
           categories: [
             { id: 'travel', name: 'Travel', kind: 'spending', icon: '', sort: 0 },
-            { id: 'food', name: 'Food', kind: 'spending', icon: '', sort: 1 }],
+            { id: 'food', name: 'Food', kind: 'spending', icon: '', sort: 1 },
+            { id: 'dining', name: 'Dining', parentId: 'food', kind: 'spending', icon: '', sort: 2 }],
           coverage: [
             {account_id:'card', asOf:'2030-01-20T16:00:00Z', status:'verified', basis:'money', reasons:[]},
             {account_id:'checking', asOf:'2030-01-20T16:00:00Z', status:'verified', basis:'money', reasons:[]},
@@ -296,7 +303,8 @@ try {
             { program: 'Example legacy points', points: 25, scrapedAt: '2030-01-01' },
             { program: 'Example legacy points', points: 50, scrapedAt: '2030-02-01' }
           ]
-        });
+          });
+        }
         if (path === '/api/questions') return Response.json(${JSON.stringify(presets)});
         if (path === '/api/markers') return Response.json({ markers: [
           {id:'marker-1', date:'2030-01-20', end:null, title:'Example event'},
@@ -394,11 +402,22 @@ try {
 		),
 		'Overlapping markers use different lanes'
 	);
+	const markerButton = '[aria-label="Chart actions"] button[aria-pressed]:first-child';
+	await click(markerButton);
+	await until(`!document.querySelector(${JSON.stringify(markers)})`);
+	await click(markerButton);
+	await until(`document.querySelectorAll(${JSON.stringify(markers)}).length === 2`);
 	assert.equal(
 		await evaluate(`document.querySelector('[aria-label="Transaction filter"]').offsetHeight`),
 		await evaluate(`document.querySelector('[aria-label="Group by"]').offsetHeight`)
 	);
-	assert.equal(await evaluate(`!!document.querySelector('[aria-label="Measure"]')`), false);
+	assert.equal(
+		await evaluate(
+			`document.querySelector('[aria-label="Chart controls"]').firstElementChild.textContent.trim()`
+		),
+		'Saved views'
+	);
+	await until(`document.querySelector('[aria-label="Money measure"]')`);
 	const shared = await evaluate(
 		`['Date range', 'Bucket'].map(label => document.querySelector('[aria-label="'+label+'"]').innerText)`
 	);
@@ -585,7 +604,7 @@ try {
 			await evaluate(
 				`[...document.querySelectorAll(${JSON.stringify(presetButtons + ' button')})].map(b=>b.textContent.trim())`
 			),
-			['Balances', 'Spending', 'Rewards']
+			['Balances', 'Spending']
 		);
 		assert.ok(
 			await evaluate(
@@ -610,12 +629,29 @@ try {
 	);
 	const netOverlay = `window.netOverlayPainted.has(document.querySelector(${JSON.stringify(moneyChart)}))`;
 	assert.equal(await evaluate(netOverlay), false, 'Stacked bars do not draw the dashed net line');
+	assert.equal(
+		await evaluate(
+			`!!document.querySelector('[aria-label^="Show the "][aria-label$=" breakdown"]')`
+		),
+		false
+	);
+	await selectOption('Balance type', 'cash');
+	await until(
+		`document.querySelector('button[title="Toggle Cash"]') && !document.querySelector('button[title="Toggle Liabilities"]')`
+	);
+	await selectOption('Balance type', 'all');
 	await selectOption('View', 'line');
 	await until(netOverlay);
 	await selectOption('View', 'bar');
 	await until(`!(${netOverlay})`);
 	await applyPreset(2);
 	await until(`document.querySelector('[aria-label="Bucket"]').textContent.includes('Monthly')`);
+	await selectOption('Category breakdown', 'food');
+	await until(`JSON.parse(localStorage.getItem('networth-ui')).categoryNode === 'food'`);
+	await selectOption('Category breakdown', '*');
+	await selectOption('Money measure', 'income');
+	await until(`JSON.parse(localStorage.getItem('networth-ui')).flows?.join(',') === 'income'`);
+	await selectOption('Money measure', 'spending');
 	await selectOption('Bucket', 'year');
 	await selectOption('Group by', 'account');
 	await until(`JSON.parse(localStorage.getItem('networth-ui')).flows?.join(',') === 'spending'`);
@@ -624,7 +660,8 @@ try {
 		false,
 		'Spending header also omits the amount summary'
 	);
-	await applyPreset(3);
+	await choose('rewards');
+	await selectOption('Measure', 'balances');
 	await until(`document.querySelector('[aria-label="Available reward balances"] canvas')`);
 	assert.equal(await evaluate('document.querySelectorAll("canvas").length'), 1);
 	assert.ok(
@@ -646,6 +683,45 @@ try {
 		`document.querySelector('button[title="Toggle Ordinary Points"]').getAttribute('aria-pressed') === 'false'`
 	);
 	assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'));
+
+	await choose('money');
+	await evaluate("sessionStorage.setItem('test-delay-finance', 'yes')");
+	const before = await evaluate('performance.timeOrigin');
+	await send('Page.reload');
+	await until(
+		`performance.timeOrigin !== ${before} && window.releaseFinance && document.querySelector('header time[aria-label="Data from"]')`
+	);
+	const cachedPage = await evaluate('performance.timeOrigin');
+	const cachedAt = await evaluate(
+		`document.querySelector('header time[aria-label="Data from"]').dateTime`
+	);
+	assert.equal(
+		await evaluate(
+			`[...document.querySelectorAll('a')].some(a => a.textContent.trim() === 'Reconnect')`
+		),
+		false
+	);
+	await evaluate("sessionStorage.removeItem('test-delay-finance'); window.releaseFinance()");
+	await until(
+		`document.querySelector('header time[aria-label="Data from"]').dateTime !== ${JSON.stringify(cachedAt)}`
+	);
+	assert.equal(
+		await evaluate('window.financeReads'),
+		1,
+		'Cached display and automatic update share one read'
+	);
+	assert.equal(
+		await evaluate('performance.timeOrigin'),
+		cachedPage,
+		'Fresh data updates without reloading the page'
+	);
+	const freshAt = await evaluate(
+		`document.querySelector('header time[aria-label="Data from"]').dateTime`
+	);
+	await click('button[title^="Reload the latest data from the hub"]');
+	await until(
+		`window.financeReads === 2 && document.querySelector('header time[aria-label="Data from"]').dateTime !== ${JSON.stringify(freshAt)}`
+	);
 
 	console.log(
 		'PASS: chart modes, account review dates, saved views, marker lanes, cashback hatching and tooltip, and mobile layout'

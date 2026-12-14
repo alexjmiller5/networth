@@ -98,10 +98,11 @@ protects the site and every API route.
   Owned shares inherit the original purchase rate. The overlay leaves flow
   totals intact and respects chart filters and amount concealment.
 - `/api/questions` reads owner-curated Soma `networth_presets` rows. Presets with
-  `metric: dashboard` appear in order at the top of the Saved views menu. They retain the current date
-  range and leave chart controls editable. Reward balance settings include the
-  estimate in cents per point. The existing browser Saved views store remains
-  independent of these shared presets.
+  `metric: dashboard` for money appear first in Saved views, the leftmost
+  filter. Shared views apply their saved measure, grouping and bucket through
+  the same control restoration as browser-saved views. The controls own
+  balance-type and category breakdowns, and chart points show tooltips.
+  Markers can be hidden independently of editing them.
 - Saved views preserve the current chart controls in browser storage under a
   user-supplied name. Reapplying a view validates its fields and recomputes
   relative dates. Device-wide amount concealment stays independent of views.
@@ -190,7 +191,7 @@ protects the site and every API route.
 - Calendar buckets support daily, weekly, monthly and yearly views. Yearly levels take the closing value; flows sum only selected dates, and event markers anchor to their calendar year.
 - The main graph's average summary uses complete visible plotted totals, with its measure and bucket labeled. Any unavailable value makes the summary unavailable. The saved 14-day toggle applies only to bars, stays disabled in other views, and retains its choice. It averages calendar-day data before bucketing, with pre-window history for levels and per-period flows/changes; running flow totals retain their selected-window baseline. Coarse flow/change means scale to the bucket's selected calendar days; levels are sampled without scaling. Overlay values never add to financial totals and conceal with other amounts.
 - Bars are the default. Date, grouping, visible series, and chart mode must
-  agree with headline figures and survive refresh. Money axis ticks are compact
+  agree with Overview and survive refresh. Money axis ticks are compact
   with the sign first (`-$1.5k`, `$800`). Show every category;
   never aggregate the tail into an invented Other category.
 - The amount-concealment toggle masks money, native units, chart scale labels
@@ -209,10 +210,9 @@ protects the site and every API route.
   encode the owner's taxonomy or transaction data in this repository.
 - Category grouping follows the catalog tree (`categories.parent_id`, one
   parent, any depth; `categoryTree.ts`). The top level shows root categories
-  with every descendant rolled up; legend and Overview chevrons and a click on
-  a bar open a parent (persisted `categoryNode`, a
-  catalog id; an unknown or childless node falls back to the top level), with
-  Back and a breadcrumb to return. A parent's own rows chart as
+  with every descendant rolled up. The Category breakdown filter selects a
+  parent by its persisted catalog ID (`categoryNode`). An unknown or childless
+  node falls back to the top level. A parent's own rows chart as
   `<Name> (other)` in its parent's color. Each row keeps one category, so the
   breakdown always sums to the parent's total. Only categories the measure can
   carry are listed: never transfer kinds, no income kinds under Spending, no
@@ -509,12 +509,11 @@ deploys target his Cloudflare account.
   reads use the saved snapshot immediately; weak connections get 750 ms before
   fallback. Finance cold reads and explicit refreshes allow 45 seconds for the
   two bounded server phases and response transfer; other reads default to 8 seconds.
-  Explicit refreshes require fresh data.
-  Saved snapshots show their save time. Errors, redirects, and login HTML cannot
-  replace a successful snapshot. Clearing website data removes offline data.
-- Reconnect uses a full `/?online=1` navigation, bypassing the cached document so
-  Cloudflare Access can authenticate. The flag is removed after startup. An online
-  visit must finish loading once before offline reopening is possible.
+  A pending read continues when a saved snapshot displays first and automatically
+  updates the chart when it succeeds. Refresh requests fresh data. The header
+  shows the current snapshot time. Errors, redirects, and login HTML cannot
+  replace saved data. Clearing website data removes offline data.
+- An online visit must finish loading once before offline reopening is possible.
 - Run the offline helper and service-worker regression tests with the normal test
   suite; verify the production build with browser networking disabled, not Vite dev
   (SvelteKit only registers the service worker in production).

@@ -24,6 +24,6 @@
 		href={page.status === 404 ? '/' : '/?online=1'}
 		data-sveltekit-reload
 		class="text-primary text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4"
-		>{page.status === 404 ? 'Back to dashboard' : 'Reconnect'}</a
+		>{page.status === 404 ? 'Back to dashboard' : 'Try again'}</a
 	>
 </main>

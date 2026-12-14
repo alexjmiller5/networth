@@ -9,7 +9,11 @@ export const load: PageLoad = async ({ fetch, depends }) => {
 	depends('finance:data');
 	try {
 		const result = await readDashboard<Estate>('/api/finance', fetch, { timeoutMs: 45_000 });
-		return { ...result.data, savedAt: result.savedAt };
+		return {
+			...result.data,
+			dataFrom: result.savedAt ?? new Date().toISOString(),
+			fresh: result.fresh
+		};
 	} catch (failure) {
 		throw error(
 			503,

@@ -17,7 +17,7 @@
 	import { formatMoney, formatCoverage, valuationLabel } from '$lib/finance/display';
 	import IconEye from '@tabler/icons-svelte/icons/eye';
 	import IconEyeOff from '@tabler/icons-svelte/icons/eye-off';
-	import { applyQuestionPreset, type QuestionPreset } from '$lib/finance/question-presets';
+	import { type QuestionPreset } from '$lib/finance/question-presets';
 	import { readDashboard } from '$lib/offline';
 	import Seo from '$lib/components/seo.svelte';
 	import BalanceChart from '$lib/components/BalanceChart.svelte';
@@ -54,8 +54,6 @@
 	import IconChartPie from '@tabler/icons-svelte/icons/chart-pie';
 	import IconGift from '@tabler/icons-svelte/icons/gift';
 	import IconLockDollar from '@tabler/icons-svelte/icons/lock-dollar';
-	import IconChevronRight from '@tabler/icons-svelte/icons/chevron-right';
-	import IconArrowLeft from '@tabler/icons-svelte/icons/arrow-left';
 	import { ownerOf } from '$lib/finance/categoryTree';
 	import {
 		PRESET_LABELS,
@@ -76,6 +74,9 @@
 		REWARDS_PAID,
 		BENEFITS_PAID,
 		readControls,
+		measureOf,
+		setMeasure,
+		type Measure,
 		STATUS_LABELS,
 		selectDashboardGroup,
 		toggleHidden,
@@ -98,11 +99,22 @@
 		cashRewards?: CashRewardEntry[] | null;
 	};
 
-	let { data }: { data: Estate & { savedAt: string | null } } = $props();
+	type DashboardData = Estate & { dataFrom: string; fresh?: Promise<Estate | undefined> };
+	let { data }: { data: DashboardData } = $props();
+	function showFinanceData(estate: Estate) {
+		data = { ...estate, dataFrom: new Date().toISOString() };
+	}
+	$effect(() => {
+		const fresh = data.fresh;
+		void fresh?.then((result) => {
+			if (result && data.fresh === fresh) showFinanceData(result);
+		});
+	});
 	// Noncash assets chart like balance-only accounts; snapshots saved before them have none.
 	const assets = $derived(data.assets ?? []);
 	const accounts = $derived([...data.accounts, ...assets]);
 	let rewardData = $state<RewardData>();
+	let rewardDate = $state<string>();
 	let rewardsLoading = $state(false);
 	let rewardsError = $state(false);
 	async function loadRewards(refresh = false) {
@@ -112,6 +124,12 @@
 		try {
 			const result = await readDashboard<RewardData>('/api/rewards', fetch, { refresh });
 			rewardData = result.data;
+			rewardDate = result.savedAt ?? new Date().toISOString();
+			const fresh = await result.fresh;
+			if (fresh) {
+				rewardData = fresh;
+				rewardDate = new Date().toISOString();
+			}
 		} catch {
 			rewardsError = true;
 		} finally {
@@ -139,6 +157,11 @@
 				tripData = result.data;
 				tripSavedAt = result.savedAt;
 				tripReadFailed = false;
+			}
+			const updated = await result.fresh;
+			if (request === tripRequest && Array.isArray(updated?.assignments)) {
+				tripData = updated;
+				tripSavedAt = null;
 			}
 		} catch {
 			if (request === tripRequest) {
@@ -171,7 +194,7 @@
 			!response.headers.get('content-type')?.includes('application/json') &&
 			response.status !== 204
 		)
-			throw new Error('Markers could not be loaded. Reconnect and try again.');
+			throw new Error('Markers could not be loaded. Try again after checking your connection.');
 		const result = response.status === 204 ? null : ((await response.json()) as { error?: string });
 		if (!response.ok) throw new Error(result?.error ?? 'Marker request failed. Try again.');
 		return result as T;
@@ -240,6 +263,14 @@
 		})
 	);
 	const showRewards = $derived(controls.chartData === 'rewards');
+	const dataFrom = $derived(showRewards ? rewardDate : data.dataFrom);
+	const measure = $derived(measureOf(controls));
+	const MEASURE_LABELS: Record<Measure, string> = {
+		balances: 'Balances',
+		spending: 'Spending',
+		net: 'Net flow',
+		income: 'Income'
+	};
 	const cashbackEligible = $derived(
 		!showRewards &&
 			(controls.groupBy === 'category' || controls.groupBy === 'trip') &&
@@ -258,7 +289,7 @@
 		try {
 			const { data: questions } = await readDashboard<QuestionPreset[]>('/api/questions');
 			dashboardPresets = questions
-				.filter((preset) => preset.dashboard)
+				.filter((preset) => preset.dashboard && preset.dashboard.centsPerPoint === undefined)
 				.sort((a, b) => a.dashboard!.order - b.dashboard!.order);
 		} catch {
 			presetsUnavailable = true;
@@ -289,8 +320,12 @@
 		viewError = '';
 		viewName = '';
 	}
-	function applyView(saved: SavedView) {
-		const filters = { ...saved.filters, hideAmounts: controls.hideAmounts };
+	function applyView(saved: { filters: Partial<SavedView['filters']> }, useCurrent = false) {
+		const filters = {
+			...(useCurrent ? viewState : {}),
+			...saved.filters,
+			hideAmounts: controls.hideAmounts
+		};
 		controls = dashboardControls(
 			readControls({ getItem: () => JSON.stringify(filters) }, minDate, maxDate)
 		);
@@ -350,18 +385,6 @@
 						])
 					]
 	);
-	const drillPath = $derived(view.drill.path);
-	function drill(name: string): void {
-		if (groupBy === 'balance_type' && !view.isFlow && Object.hasOwn(BALANCE_TYPE_LABELS, name)) {
-			controls = {
-				...selectDashboardGroup(controls, 'account'),
-				balanceGroup: name as BalanceType
-			};
-			return;
-		}
-		const category = categories.find((c) => c.name === name);
-		if (category) controls.categoryNode = category.id;
-	}
 	const totals = $derived(totalLabels(view.isFlow, controls.bucket));
 	const accountStatus = $derived(
 		controls.accountStatuses.length === 1 ? controls.accountStatuses[0] : 'all'
@@ -513,11 +536,17 @@
 		refreshing = true;
 		refreshError = '';
 		try {
+			const pending = data.fresh;
+			const fresh = pending ? await pending : undefined;
+			if (fresh) {
+				if (data.fresh === pending) showFinanceData(fresh);
+				return;
+			}
 			const result = await readDashboard<Estate>('/api/finance', fetch, {
 				refresh: true,
 				timeoutMs: 45_000
 			});
-			data = { ...result.data, savedAt: result.savedAt };
+			showFinanceData(result.data);
 		} catch (error) {
 			refreshError =
 				error instanceof Error ? error.message : 'Refresh failed. Showing the previous data.';
@@ -539,6 +568,11 @@
 		url.search = searchParams.toString();
 		if (url.href !== window.location.href)
 			window.history.replaceState(window.history.state, '', url);
+		const reconnect = () => {
+			if (!refreshing) void refresh();
+		};
+		window.addEventListener('online', reconnect);
+		return () => window.removeEventListener('online', reconnect);
 	});
 </script>
 
@@ -644,7 +678,15 @@
 				role="group"
 				aria-label="Chart actions"
 			>
-				{#if !showRewards}<Button
+				{#if !showRewards}
+					<Button
+						variant={controls.showMarkers ? 'default' : 'outline'}
+						class="min-h-9"
+						aria-pressed={controls.showMarkers}
+						onclick={() => (controls.showMarkers = !controls.showMarkers)}
+						><IconFlag size={16} />Show markers</Button
+					>
+					<Button
 						variant="outline"
 						class="min-h-9"
 						disabled={controls.hideAmounts || !markersLoaded}
@@ -726,58 +768,18 @@
 				</Popover.Content>
 			</Popover.Root>
 		</div>
+		{#if dataFrom}
+			<time
+				datetime={dataFrom}
+				aria-label="Data from"
+				class="ml-auto self-start text-right text-xs text-muted-foreground"
+			>
+				Data from {new Date(dataFrom).toLocaleString()}
+			</time>
+		{/if}
 	</header>
-	{#if data.savedAt}<p class="text-xs text-muted-foreground" role="status">
-			Showing saved data from {new Date(data.savedAt).toLocaleString()}.
-			<a href="/?online=1" data-sveltekit-reload class="underline">Reconnect</a>
-		</p>{/if}
 
 	<div class="flex flex-wrap items-center gap-2" role="group" aria-label="Chart controls">
-		<Select.Root type="single" bind:value={controls.chartData}>
-			<Select.Trigger class="min-h-9" aria-label="Chart data">
-				{#if showRewards}<IconGift size={16} class="text-muted-foreground" />Rewards{:else}<IconCash
-						size={16}
-						class="text-muted-foreground"
-					/>Money{/if}
-			</Select.Trigger>
-			<Select.Content>
-				<Select.Item value="money" label="Money" />
-				<Select.Item value="rewards" label="Rewards" />
-			</Select.Content>
-		</Select.Root>
-		<Select.Root
-			type="single"
-			value={controls.activePreset}
-			onValueChange={(v) => (controls.activePreset = v as PresetLabel)}
-		>
-			<Select.Trigger class="min-h-9" aria-label="Date range">
-				<IconCalendarWeek size={16} class="text-muted-foreground" />
-				{controls.activePreset === '' ? 'Custom' : controls.activePreset}
-			</Select.Trigger>
-			<Select.Content>
-				{#each PRESET_LABELS as label (label)}
-					<Select.Item value={label} {label} />
-				{/each}
-			</Select.Content>
-		</Select.Root>
-
-		<Select.Root
-			type="single"
-			disabled={!showRewards && controls.presentation === 'overview'}
-			value={controls.bucket}
-			onValueChange={(v) => (controls.bucket = v as Bucket)}
-		>
-			<Select.Trigger class="min-h-9" aria-label="Bucket">
-				<IconCalendarStats size={16} class="text-muted-foreground" />
-				{BUCKETS[controls.bucket]}
-			</Select.Trigger>
-			<Select.Content>
-				{#each Object.entries(BUCKETS) as [value, label] (value)}
-					<Select.Item {value} {label} />
-				{/each}
-			</Select.Content>
-		</Select.Root>
-
 		<Popover.Root bind:open={savedViewsOpen}>
 			<Popover.Trigger>
 				{#snippet child({ props })}
@@ -794,19 +796,23 @@
 					<div class="space-y-1 border-b pb-2" role="group" aria-label="Dashboard presets">
 						<p class="px-3 text-xs font-medium text-muted-foreground">Presets</p>
 						{#each dashboardPresets as preset (preset.id)}
-							{@const Icon = preset.dashboard?.centsPerPoint
-								? IconGift
-								: preset.measure === 'balances'
-									? IconWallet
-									: IconCashBanknote}
+							{@const Icon = preset.measure === 'balances' ? IconWallet : IconCashBanknote}
 							<Button
 								variant="ghost"
 								class="w-full justify-start"
 								title={preset.description || undefined}
-								onclick={() => {
-									controls = applyQuestionPreset(preset, controls);
-									savedViewsOpen = false;
-								}}
+								onclick={() =>
+									applyView(
+										{
+											filters: {
+												chartData: 'money',
+												...setMeasure(preset, preset.measure),
+												groupBy: preset.groupBy,
+												bucket: preset.bucket
+											}
+										},
+										true
+									)}
 							>
 								<Icon size={16} />{preset.name}
 							</Button>
@@ -853,8 +859,67 @@
 				{#if viewError}<p class="text-xs text-destructive" role="alert">{viewError}</p>{/if}
 			</Popover.Content>
 		</Popover.Root>
+		<Select.Root type="single" bind:value={controls.chartData}>
+			<Select.Trigger class="min-h-9" aria-label="Chart data">
+				{#if showRewards}<IconGift size={16} class="text-muted-foreground" />Rewards{:else}<IconCash
+						size={16}
+						class="text-muted-foreground"
+					/>Money{/if}
+			</Select.Trigger>
+			<Select.Content>
+				<Select.Item value="money" label="Money" />
+				<Select.Item value="rewards" label="Rewards" />
+			</Select.Content>
+		</Select.Root>
+		<Select.Root
+			type="single"
+			value={controls.activePreset}
+			onValueChange={(v) => (controls.activePreset = v as PresetLabel)}
+		>
+			<Select.Trigger class="min-h-9" aria-label="Date range">
+				<IconCalendarWeek size={16} class="text-muted-foreground" />
+				{controls.activePreset === '' ? 'Custom' : controls.activePreset}
+			</Select.Trigger>
+			<Select.Content>
+				{#each PRESET_LABELS as label (label)}
+					<Select.Item value={label} {label} />
+				{/each}
+			</Select.Content>
+		</Select.Root>
+
+		<Select.Root
+			type="single"
+			disabled={!showRewards && controls.presentation === 'overview'}
+			value={controls.bucket}
+			onValueChange={(v) => (controls.bucket = v as Bucket)}
+		>
+			<Select.Trigger class="min-h-9" aria-label="Bucket">
+				<IconCalendarStats size={16} class="text-muted-foreground" />
+				{BUCKETS[controls.bucket]}
+			</Select.Trigger>
+			<Select.Content>
+				{#each Object.entries(BUCKETS) as [value, label] (value)}
+					<Select.Item {value} {label} />
+				{/each}
+			</Select.Content>
+		</Select.Root>
 
 		{#if !showRewards}
+			<Select.Root
+				type="single"
+				value={measure}
+				onValueChange={(value) =>
+					(controls = { ...controls, ...setMeasure(controls, value as Measure) })}
+			>
+				<Select.Trigger class="min-h-9" aria-label="Money measure">
+					<IconCashBanknote size={16} class="text-muted-foreground" />{MEASURE_LABELS[measure]}
+				</Select.Trigger>
+				<Select.Content>
+					{#each Object.entries(MEASURE_LABELS) as [value, label] (value)}
+						<Select.Item {value} {label} />
+					{/each}
+				</Select.Content>
+			</Select.Root>
 			<Select.Root
 				type="single"
 				value={groupBy}
@@ -870,6 +935,46 @@
 					{/each}
 				</Select.Content>
 			</Select.Root>
+
+			{#if measure === 'balances'}
+				<Select.Root
+					type="single"
+					value={controls.balanceGroup ?? 'all'}
+					onValueChange={(value) =>
+						(controls.balanceGroup = Object.hasOwn(BALANCE_TYPE_LABELS, value)
+							? (value as BalanceType)
+							: undefined)}
+				>
+					<Select.Trigger class="min-h-9" aria-label="Balance type">
+						<IconFilter size={16} class="text-muted-foreground" />{controls.balanceGroup
+							? BALANCE_TYPE_LABELS[controls.balanceGroup]
+							: 'All balance types'}
+					</Select.Trigger>
+					<Select.Content>
+						<Select.Item value="all" label="All balance types" />
+						{#each Object.entries(BALANCE_TYPE_LABELS) as [value, label] (value)}
+							<Select.Item {value} {label} />
+						{/each}
+					</Select.Content>
+				</Select.Root>
+			{:else if groupBy === 'category'}
+				<Select.Root
+					type="single"
+					value={view.drill.path.at(-1)?.id ?? '*'}
+					onValueChange={(value) => (controls.categoryNode = value === '*' ? '' : value)}
+				>
+					<Select.Trigger class="min-h-9 max-w-full" aria-label="Category breakdown">
+						<IconFilter size={16} class="text-muted-foreground" />
+						<span class="truncate">{view.drill.path.at(-1)?.name ?? 'All categories'}</span>
+					</Select.Trigger>
+					<Select.Content class="max-h-80 max-w-[calc(100vw-2rem)]">
+						<Select.Item value="*" label="All categories" />
+						{#each view.categoryScopes as option (option.id)}
+							<Select.Item value={option.id} label={option.label} />
+						{/each}
+					</Select.Content>
+				</Select.Root>
+			{/if}
 
 			<Select.Root
 				type="single"
@@ -967,42 +1072,6 @@
 								: 'Diagonal stripes show recorded purchase cashback.'}
 			</p>
 		{/if}
-		{#if controls.balanceGroup && !view.isFlow}
-			<Button
-				variant="ghost"
-				onclick={() => (controls = selectDashboardGroup(controls, 'balance_type'))}
-			>
-				<IconArrowLeft size={16} />{BALANCE_TYPE_LABELS[controls.balanceGroup]} accounts
-			</Button>
-		{/if}
-		{#if groupBy === 'category' && drillPath.length}
-			<nav aria-label="Category breadcrumb" class="flex flex-wrap items-center gap-1 text-sm">
-				<Button
-					variant="outline"
-					size="sm"
-					class="min-h-9"
-					onclick={() => (controls.categoryNode = drillPath.at(-2)?.id ?? '')}
-					><IconArrowLeft size={16} />Back</Button
-				>
-				<button
-					type="button"
-					class="min-h-9 rounded px-1.5 text-muted-foreground hover:text-foreground"
-					onclick={() => (controls.categoryNode = '')}>All categories</button
-				>
-				{#each drillPath as crumb, i (crumb.id)}
-					<IconChevronRight size={14} class="text-muted-foreground" aria-hidden="true" />
-					{#if i === drillPath.length - 1}
-						<span class="px-1.5 font-medium" aria-current="page">{crumb.name}</span>
-					{:else}
-						<button
-							type="button"
-							class="min-h-9 rounded px-1.5 text-muted-foreground hover:text-foreground"
-							onclick={() => (controls.categoryNode = crumb.id)}>{crumb.name}</button
-						>
-					{/if}
-				{/each}
-			</nav>
-		{/if}
 		{#if view.categoryExclusionUnavailable}
 			<p class="text-sm text-muted-foreground" role="status">
 				The excluded category is unavailable in the spending catalog.
@@ -1048,13 +1117,6 @@
 									viewState.dateEnd
 								)}</span
 							>
-							{#if view.drill.drillable.includes(row.key)}<button
-									type="button"
-									class="-m-2 ml-auto flex size-9 shrink-0 items-center justify-center rounded text-muted-foreground hover:text-foreground"
-									aria-label={`Show the ${labelFor(row.key)} breakdown`}
-									title={`Show the ${labelFor(row.key)} breakdown`}
-									onclick={() => drill(row.key)}><IconChevronRight size={16} /></button
-								>{/if}
 						</div>
 						<div class="text-lg font-semibold tabular-nums">
 							{row.value === null ? (view.isFlow ? money(0) : 'Unavailable') : money(row.value)}
@@ -1086,7 +1148,9 @@
 						? 'Average running total'
 						: 'Average closing balance'
 					: `Average per ${controls.bucket}`}
-				markers={visibleMarkers(markers, viewState.dateStart, viewState.dateEnd)}
+				markers={controls.showMarkers
+					? visibleMarkers(markers, viewState.dateStart, viewState.dateEnd)
+					: []}
 				hideAmounts={controls.hideAmounts}
 				bucket={controls.bucket}
 				kind={controls.kind}
@@ -1098,10 +1162,6 @@
 				{iconComponent}
 				legendKeys={view.keys}
 				slotFor={(key) => paletteKeys.indexOf(groupBy === 'category' ? ownerOf(key) : key)}
-				drillable={groupBy === 'balance_type' && !view.isFlow
-					? view.applicable
-					: view.drill.drillable}
-				onDrill={drill}
 				hidden={view.hidden}
 				applicable={view.applicable}
 				onToggle={toggleSeries}

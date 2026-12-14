@@ -46,9 +46,11 @@ describe('saved dashboard data', () => {
 		);
 		const result = readDashboard('/api/data');
 		await vi.advanceTimersByTimeAsync(1000);
-		expect((await result).data).toEqual({ total: 12 });
+		const snapshot = await result;
+		expect(snapshot.data).toEqual({ total: 12 });
 		finish(json({ total: 24 }));
 		await vi.advanceTimersByTimeAsync(0);
+		await expect(snapshot.fresh).resolves.toEqual({ total: 24 });
 		vi.stubGlobal('navigator', { onLine: false });
 		expect((await readDashboard('/api/data')).data).toEqual({ total: 24 });
 	});
