@@ -500,10 +500,11 @@ deploys target his Cloudflare account.
 
 ## Offline startup
 
-- The production service worker caches the home document and bundled assets per
-  build. A new build's worker skips waiting and `app.html` reloads an already
-  controlled page once on `controllerchange`, so a deploy shows on the next open
-  or reload; activation prunes only old shell caches. Never intercept API mutations or Cloudflare Access routes.
+- The production service worker fetches the home document from the network on
+  navigation and falls back to the installed shell only if the fetch fails.
+  Bundled assets are cache-first. A new worker activates once its cache is
+  ready, without reloading open pages. Activation prunes only old shell
+  caches. API mutations and Cloudflare Access routes go directly to the network.
 - `readDashboard` stores successful JSON GETs in device-local CacheStorage. Offline
   reads use the saved snapshot immediately; weak connections get 750 ms before
   fallback. Finance cold reads and explicit refreshes allow 45 seconds for the

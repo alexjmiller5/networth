@@ -115,3 +115,34 @@ it('rejects an HTML challenge in place of an application asset', async () => {
 	await expect(lifecycle('install')).rejects.toThrow();
 	expect(stored.has('/')).toBe(false);
 });
+
+it('uses the fresh online document instead of a previously installed shell', async () => {
+	await lifecycle('install');
+	const request = { method: 'GET', mode: 'navigate', url: 'https://dashboard.example/?view=year' };
+	const fetchOnline = vi.fn(async () => new Response('new shell'));
+	vi.stubGlobal('fetch', fetchOnline);
+	let result!: Promise<Response>;
+	handlers.get('fetch')!({
+		request,
+		respondWith: (response: Promise<Response>) => {
+			result = response;
+		}
+	});
+	expect(await (await result).text()).toBe('new shell');
+	expect(fetchOnline).toHaveBeenCalledWith(request);
+});
+
+it('returns the online authentication response without hiding it with an offline shell', async () => {
+	await lifecycle('install');
+	const auth = Response.redirect('https://login.example/', 302);
+	vi.stubGlobal('fetch', async () => auth);
+	let result!: Promise<Response>;
+	handlers.get('fetch')!({
+		request: { method: 'GET', mode: 'navigate', url: 'https://dashboard.example/' },
+		respondWith: (response: Promise<Response>) => {
+			result = response;
+		}
+	});
+	expect(await result).toBe(auth);
+	expect(await (await stored.get('/')!.clone()).text()).toContain('dashboard-shell');
+});

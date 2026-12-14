@@ -31,7 +31,7 @@ worker.addEventListener('install', (event) => {
 				})
 			);
 			await cache.put('/', shell);
-			// Take over at once; app.html reloads an open page onto the new build.
+			// Update the offline shell as soon as the new build is ready.
 			await worker.skipWaiting();
 		})()
 	);
@@ -54,11 +54,21 @@ worker.addEventListener('fetch', (event) => {
 	if (request.method !== 'GET' || url.origin !== worker.location.origin) return;
 	const home =
 		request.mode === 'navigate' && url.pathname === '/' && !url.searchParams.has('online');
-	if (!home && !assets.has(url.pathname)) return;
+	if (home) {
+		event.respondWith(
+			fetch(request).catch(async (error: unknown) => {
+				const shell = await (await caches.open(name)).match('/');
+				if (shell) return shell;
+				throw error;
+			})
+		);
+		return;
+	}
+	if (!assets.has(url.pathname)) return;
 	event.respondWith(
 		(async () => {
 			const cache = await caches.open(name);
-			return (await cache.match(home ? '/' : url.pathname)) ?? fetch(request);
+			return (await cache.match(url.pathname)) ?? fetch(request);
 		})()
 	);
 });
