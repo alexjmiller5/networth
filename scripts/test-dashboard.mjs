@@ -510,7 +510,9 @@ try {
 	await choose('money');
 	await selectOption('Accounts', 'all');
 	await selectOption('Group by', 'category');
-	await until("document.body.innerText.includes('Net flow')");
+	await until(
+		`JSON.parse(localStorage.getItem('networth-ui')).flows?.join(',') === 'spending,income'`
+	);
 	await evaluate(
 		`[...document.querySelectorAll('button')].find(b => b.innerText.trim() === 'Show amounts').click()`
 	);
@@ -600,6 +602,12 @@ try {
 	await until(
 		`document.querySelector('button[title="Toggle Liabilities"]') && document.querySelector('button[title="Toggle Cash"]')`
 	);
+	const summary = 'header [title^="Sum of the visible"]';
+	assert.equal(
+		await evaluate(`!!document.querySelector(${JSON.stringify(summary)})`),
+		false,
+		'Money header has no amount or balance subtotal caption'
+	);
 	const netOverlay = `window.netOverlayPainted.has(document.querySelector(${JSON.stringify(moneyChart)}))`;
 	assert.equal(await evaluate(netOverlay), false, 'Stacked bars do not draw the dashed net line');
 	await selectOption('View', 'line');
@@ -610,8 +618,11 @@ try {
 	await until(`document.querySelector('[aria-label="Bucket"]').textContent.includes('Monthly')`);
 	await selectOption('Bucket', 'year');
 	await selectOption('Group by', 'account');
-	await until(
-		`document.body.innerText.includes('Spending') && !document.body.innerText.includes('Net flow')`
+	await until(`JSON.parse(localStorage.getItem('networth-ui')).flows?.join(',') === 'spending'`);
+	assert.equal(
+		await evaluate(`!!document.querySelector(${JSON.stringify(summary)})`),
+		false,
+		'Spending header also omits the amount summary'
 	);
 	await applyPreset(3);
 	await until(`document.querySelector('[aria-label="Available reward balances"] canvas')`);

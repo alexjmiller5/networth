@@ -726,25 +726,6 @@
 				</Popover.Content>
 			</Popover.Root>
 		</div>
-		{#if !showRewards}<div class="sm:text-right">
-				<div
-					class="text-2xl font-semibold tabular-nums"
-					title={view.isFlow
-						? 'Sum of the visible categorized amounts in this date range, using your shares and excluding internal transfers.'
-						: 'Sum of the visible verified transaction ledgers and refundable deposits. Credit-card debt subtracts from the subtotal.'}
-				>
-					{view.categoryExclusionUnavailable ||
-					(!view.isFlow && !view.summary.some((row) => row.value !== null))
-						? 'Unavailable'
-						: money(view.total)}
-				</div>
-				<div class="flex items-center gap-1.5 text-xs text-muted-foreground sm:justify-end">
-					{view.title}
-					{view.cumulative && !view.isFlow
-						? `as of ${viewState.dateEnd}`
-						: `${viewState.dateStart} to ${viewState.dateEnd}`}
-				</div>
-			</div>{/if}
 	</header>
 	{#if data.savedAt}<p class="text-xs text-muted-foreground" role="status">
 			Showing saved data from {new Date(data.savedAt).toLocaleString()}.
