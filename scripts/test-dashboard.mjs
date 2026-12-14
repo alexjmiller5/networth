@@ -225,14 +225,21 @@ try {
       if (!localStorage.getItem('networth-ui')) localStorage.setItem('networth-ui', JSON.stringify(initial));
       window.rewardReads = 0;
 			window.hatches = [];
+			window.netOverlayPainted = new WeakSet();
 			window.testMouse = null;
 			addEventListener("mousemove", (event) => { window.testMouse = [event.clientX,event.clientY,event.target.tagName]; }, true);
 			window.chartText = [];
 			const draw = CanvasRenderingContext2D.prototype;
 			const oldRect = draw.rect, oldStroke = draw.stroke, oldText = draw.fillText;
 			const oldBegin = draw.beginPath, oldMove = draw.moveTo, oldLine = draw.lineTo, oldClear = draw.clearRect;
+			const oldDash = draw.setLineDash;
+			draw.setLineDash = function(dash) {
+				if (dash.length === 2 && dash[0] === 6 && dash[1] === 4) window.netOverlayPainted.add(this.canvas);
+				return oldDash.apply(this, arguments);
+			};
 			draw.clearRect = function() {
 				if (this.canvas.getAttribute('aria-label')?.startsWith('Financial series')) window.hatches = [];
+				window.netOverlayPainted.delete(this.canvas);
 				return oldClear.apply(this, arguments);
 			};
 			draw.beginPath = function() {
@@ -266,15 +273,21 @@ try {
       window.fetch = async (input, options) => {
         const path = new URL(typeof input === 'string' ? input : input.url, location.href).pathname;
         if (path === '/api/finance') return Response.json({
-          accounts: [{ id: 'card', bank: 'Example bank', name: 'Example card', type: 'credit_card', currency: 'USD' }],
+          accounts: [
+            { id: 'card', bank: 'Example bank', name: 'Example card', type: 'credit_card', currency: 'USD' },
+            { id: 'checking', bank: 'Example bank', name: 'Example checking', type: 'checking', currency: 'USD' }
+          ],
           txns: [{ source: 'example', source_id: 'purchase', date: '2030-01-20', amount: -100,
             account_id: 'card', name: 'Example store', category: 'Travel', categoryKind: 'spending' },
             { source: 'example', source_id: 'second-purchase', date: '2030-01-20', amount: -100,
-              account_id: 'card', name: 'Example cafe', category: 'Food', categoryKind: 'spending' }],
+              account_id: 'card', name: 'Example cafe', category: 'Food', categoryKind: 'spending' },
+            { account_id: 'checking', date: '2030-01-20', amount: 300, synthetic: true }],
           categories: [
             { id: 'travel', name: 'Travel', kind: 'spending', icon: '', sort: 0 },
             { id: 'food', name: 'Food', kind: 'spending', icon: '', sort: 1 }],
           coverage: [
+            {account_id:'card', asOf:'2030-01-20T16:00:00Z', status:'verified', basis:'money', reasons:[]},
+            {account_id:'checking', asOf:'2030-01-20T16:00:00Z', status:'verified', basis:'money', reasons:[]},
             {account_id:'older-account', asOf:'2030-01-08T16:00:00Z', status:'verified', basis:'money', reasons:[]},
             {account_id:'latest-account', asOf:'2030-02-01T18:00:00Z', valuedAsOf:'2030-02-13', status:'verified', basis:'money', reasons:[]},
             {account_id:'unreviewed-account', asOf:null, status:'unverified', basis:'money', reasons:[]}
@@ -584,6 +597,15 @@ try {
 	await until(
 		`document.querySelector('[aria-label="Group by"]').textContent.includes('By balance type')`
 	);
+	await until(
+		`document.querySelector('button[title="Toggle Liabilities"]') && document.querySelector('button[title="Toggle Cash"]')`
+	);
+	const netOverlay = `window.netOverlayPainted.has(document.querySelector(${JSON.stringify(moneyChart)}))`;
+	assert.equal(await evaluate(netOverlay), false, 'Stacked bars do not draw the dashed net line');
+	await selectOption('View', 'line');
+	await until(netOverlay);
+	await selectOption('View', 'bar');
+	await until(`!(${netOverlay})`);
 	await applyPreset(2);
 	await until(`document.querySelector('[aria-label="Bucket"]').textContent.includes('Monthly')`);
 	await selectOption('Bucket', 'year');

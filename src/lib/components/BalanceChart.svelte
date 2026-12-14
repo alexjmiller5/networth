@@ -66,7 +66,7 @@
 		independent?: boolean;
 		mutedKeys?: string[];
 		coveredRange?: { start: string; end: string };
-		/** Overlay a dashed net-total line (assets minus debt) on the stack. */
+		/** Overlay a dashed net-total line on area and line charts with mixed signs. */
 		legendKeys: string[];
 		hidden: string[];
 		applicable: string[];
@@ -376,7 +376,7 @@
 			const url = iconFor(key);
 			return url ? iconCanvas(url, color(key)) : 'rectRounded';
 		};
-		const showNet = needsNet(data, net);
+		const showNet = kind !== 'bar' && needsNet(data, net);
 		// The exact segment under the pointer, not the whole index column the tooltip reads.
 		const drillTarget = (event: { native: Event | null }, c: Chart) => {
 			const hit = event.native
