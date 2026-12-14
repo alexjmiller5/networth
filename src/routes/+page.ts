@@ -8,7 +8,14 @@ import type { Estate } from '$lib/finance/assemble';
 export const load: PageLoad = async ({ fetch, depends }) => {
 	depends('finance:data');
 	try {
-		const result = await readDashboard<Estate>('/api/finance', fetch, { timeoutMs: 45_000 });
+		const result = await readDashboard<Estate>('/api/finance', fetch, {
+			preferSaved: true,
+			timeoutMs: 45_000,
+			onColdLoad: () => {
+				const status = document.getElementById('dashboard-loading');
+				if (status) status.hidden = false;
+			}
+		});
 		return {
 			...result.data,
 			dataFrom: result.savedAt ?? new Date().toISOString(),

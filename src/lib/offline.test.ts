@@ -54,6 +54,38 @@ describe('saved dashboard data', () => {
 		vi.stubGlobal('navigator', { onLine: false });
 		expect((await readDashboard('/api/data')).data).toEqual({ total: 24 });
 	});
+	it('shows the saved snapshot with no network grace period and exposes the refresh', async () => {
+		await readDashboard('/api/data');
+		vi.useFakeTimers();
+		let finish!: (response: Response) => void;
+		const fetchOnline = vi.fn(
+			() =>
+				new Promise<Response>((resolve) => {
+					finish = resolve;
+				})
+		);
+		const onColdLoad = vi.fn();
+		const apply = vi.fn();
+		const pending = readDashboard('/api/data', fetchOnline, { preferSaved: true, onColdLoad }).then(
+			apply
+		);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(apply).toHaveBeenCalledWith(expect.objectContaining({ data: { total: 12 } }));
+		expect(onColdLoad).not.toHaveBeenCalled();
+		expect(fetchOnline).toHaveBeenCalledTimes(1);
+		finish(json({ total: 24 }));
+		await pending;
+		await expect(apply.mock.calls[0][0].fresh).resolves.toEqual({ total: 24 });
+	});
+
+	it('shows the cold-load status when a first online visit has no snapshot', async () => {
+		const onColdLoad = vi.fn();
+		const result = await readDashboard('/api/data', fetch, { preferSaved: true, onColdLoad });
+		expect(onColdLoad).toHaveBeenCalledOnce();
+		expect(result.data).toEqual({ total: 12 });
+		expect(result.fresh).toBeUndefined();
+	});
+
 	it.each([
 		() => new Response('Unavailable', { status: 503 }),
 		() => new Response('<html>Sign in</html>', { headers: { 'content-type': 'text/html' } }),

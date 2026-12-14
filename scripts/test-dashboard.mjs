@@ -278,6 +278,7 @@ try {
           if (sessionStorage.getItem('test-delay-finance')) {
             await new Promise(resolve => { window.releaseFinance = resolve; });
           }
+          if (sessionStorage.getItem('test-fail-finance')) return new Response(null, { status: 503 });
           return Response.json({
           accounts: [
             { id: 'card', bank: 'Example bank', name: 'Example card', type: 'credit_card', currency: 'USD' },
@@ -691,6 +692,16 @@ try {
 	await until(
 		`performance.timeOrigin !== ${before} && window.releaseFinance && document.querySelector('header time[aria-label="Data from"]')`
 	);
+	const refreshButton = 'button[title^="Reload the latest data from the hub"]';
+	assert.ok(
+		await evaluate(`!!document.querySelector('${refreshButton}').querySelector('.animate-spin')`),
+		'Initial background refresh uses the Refresh spinner'
+	);
+	assert.equal(
+		await evaluate(`!!document.querySelector('#dashboard-loading')`),
+		false,
+		'The cached dashboard has no loading screen'
+	);
 	const cachedPage = await evaluate('performance.timeOrigin');
 	const cachedAt = await evaluate(
 		`document.querySelector('header time[aria-label="Data from"]').dateTime`
@@ -715,12 +726,34 @@ try {
 		cachedPage,
 		'Fresh data updates without reloading the page'
 	);
+	await until(`!document.querySelector('${refreshButton}').querySelector('.animate-spin')`);
 	const freshAt = await evaluate(
 		`document.querySelector('header time[aria-label="Data from"]').dateTime`
 	);
 	await click('button[title^="Reload the latest data from the hub"]');
 	await until(
 		`window.financeReads === 2 && document.querySelector('header time[aria-label="Data from"]').dateTime !== ${JSON.stringify(freshAt)}`
+	);
+
+	const lastGoodPage = await evaluate('performance.timeOrigin');
+	await evaluate(
+		"sessionStorage.setItem('test-delay-finance', 'yes'); sessionStorage.setItem('test-fail-finance', 'yes')"
+	);
+	await send('Page.reload');
+	await until(
+		`performance.timeOrigin !== ${lastGoodPage} && window.releaseFinance && document.querySelector('${refreshButton}')?.querySelector('.animate-spin')`
+	);
+	const lastGoodDate = await evaluate(
+		`document.querySelector('header time[aria-label="Data from"]').dateTime`
+	);
+	await evaluate('window.releaseFinance()');
+	await until(`!document.querySelector('${refreshButton}').querySelector('.animate-spin')`);
+	assert.equal(
+		await evaluate(`document.querySelector('header time[aria-label="Data from"]').dateTime`),
+		lastGoodDate
+	);
+	await evaluate(
+		"sessionStorage.removeItem('test-fail-finance'); sessionStorage.removeItem('test-delay-finance')"
 	);
 
 	console.log(

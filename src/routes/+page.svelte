@@ -107,7 +107,9 @@
 	$effect(() => {
 		const fresh = data.fresh;
 		void fresh?.then((result) => {
-			if (result && data.fresh === fresh) showFinanceData(result);
+			if (data.fresh !== fresh) return;
+			if (result) showFinanceData(result);
+			else data = { ...data, fresh: undefined };
 		});
 	});
 	// Noncash assets chart like balance-only accounts; snapshots saved before them have none.
@@ -122,7 +124,10 @@
 		rewardsLoading = true;
 		rewardsError = false;
 		try {
-			const result = await readDashboard<RewardData>('/api/rewards', fetch, { refresh });
+			const result = await readDashboard<RewardData>('/api/rewards', fetch, {
+				refresh,
+				preferSaved: true
+			});
 			rewardData = result.data;
 			rewardDate = result.savedAt ?? new Date().toISOString();
 			const fresh = await result.fresh;
@@ -419,6 +424,7 @@
 		view.keys.filter((k) => labelFor(k).toLocaleLowerCase().includes(search.toLocaleLowerCase()))
 	);
 	let refreshing = $state(false);
+	const refreshBusy = $derived(refreshing || rewardsLoading || (!showRewards && !!data.fresh));
 	let refreshError = $state('');
 
 	const typeLabels: Record<string, string> = {
@@ -713,11 +719,11 @@
 					class="min-h-9"
 					title="Reload the latest data from the hub; this does not start a bank sync"
 					onclick={refresh}
-					disabled={refreshing || rewardsLoading}
-					><IconRefresh
-						size={16}
-						class={refreshing || rewardsLoading ? 'animate-spin' : ''}
-					/>{refreshing || rewardsLoading ? 'Refreshing' : 'Refresh'}</Button
+					disabled={refreshBusy}
+					aria-busy={refreshBusy}
+					><IconRefresh size={16} class={refreshBusy ? 'animate-spin' : ''} />{refreshBusy
+						? 'Refreshing'
+						: 'Refresh'}</Button
 				>
 			</div>
 		</div>

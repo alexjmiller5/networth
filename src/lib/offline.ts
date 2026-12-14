@@ -4,9 +4,17 @@ export async function readDashboard<T>(
 	request: typeof fetch = fetch,
 	{
 		refresh = false,
+		preferSaved = false,
+		onColdLoad,
 		signal,
 		timeoutMs = 8000
-	}: { refresh?: boolean; signal?: AbortSignal; timeoutMs?: number } = {}
+	}: {
+		refresh?: boolean;
+		preferSaved?: boolean;
+		onColdLoad?: () => void;
+		signal?: AbortSignal;
+		timeoutMs?: number;
+	} = {}
 ): Promise<{ data: T; savedAt: string | null; fresh?: Promise<T | undefined> }> {
 	signal?.throwIfAborted();
 	let cache: Cache | undefined;
@@ -29,6 +37,7 @@ export async function readDashboard<T>(
 		if (saved && !refresh) return saved;
 		throw unavailable();
 	}
+	if (!saved && !refresh) onColdLoad?.();
 	const controller = new AbortController();
 	const fetchSignal = signal ? AbortSignal.any([signal, controller.signal]) : controller.signal;
 	let timeout: ReturnType<typeof setTimeout>;
@@ -73,24 +82,23 @@ export async function readDashboard<T>(
 		})
 	]).finally(() => clearTimeout(timeout));
 	if (!saved || refresh) return network;
+	const snapshot = saved;
+	const withRefresh = () => ({
+		...snapshot,
+		fresh: network.then(
+			(result) => result.data,
+			() => undefined
+		)
+	});
+	if (preferSaved) return withRefresh();
 	let fallback: ReturnType<typeof setTimeout>;
 	return Promise.race([
 		network.catch(() => {
 			signal?.throwIfAborted();
-			return saved!;
+			return snapshot;
 		}),
-		new Promise<{ data: T; savedAt: string | null; fresh: Promise<T | undefined> }>((resolve) => {
-			fallback = setTimeout(
-				() =>
-					resolve({
-						...saved,
-						fresh: network.then(
-							(result) => result.data,
-							() => undefined
-						)
-					}),
-				750
-			);
+		new Promise<ReturnType<typeof withRefresh>>((resolve) => {
+			fallback = setTimeout(() => resolve(withRefresh()), 750);
 		})
 	]).finally(() => clearTimeout(fallback));
 }

@@ -505,12 +505,13 @@ deploys target his Cloudflare account.
   Bundled assets are cache-first. A new worker activates once its cache is
   ready, without reloading open pages. Activation prunes only old shell
   caches. API mutations and Cloudflare Access routes go directly to the network.
-- `readDashboard` stores successful JSON GETs in device-local CacheStorage. Offline
-  reads use the saved snapshot immediately; weak connections get 750 ms before
-  fallback. Finance cold reads and explicit refreshes allow 45 seconds for the
-  two bounded server phases and response transfer; other reads default to 8 seconds.
-  A pending read continues when a saved snapshot displays first and automatically
-  updates the chart when it succeeds. Refresh requests fresh data. The header
+- `readDashboard` stores successful JSON GETs in device-local CacheStorage.
+  Finance and Rewards open from a saved snapshot immediately when present.
+  Online reads continue in the background and the Refresh control indicates
+  progress. Finance displays a loading status on first visits without a snapshot.
+  Finance cold reads and explicit refreshes allow 45 seconds for two bounded
+  server phases and response transfer. Extra panels default to 8 seconds and
+  can use a 750 ms fallback. Refresh requests fresh data. The header
   shows the current snapshot time. Errors, redirects, and login HTML cannot
   replace saved data. Clearing website data removes offline data.
 - An online visit must finish loading once before offline reopening is possible.
