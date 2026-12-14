@@ -8,6 +8,13 @@ expiry dates or cash value from a balance.
 ## One chart, many lenses
 
 Rewards shares the date range, bucket, and amount visibility with Money.
+Available balances compares recorded redeemable balances on a single USD scale.
+USD cash stays at face value, and points use the dashboard estimate in cents per
+point. It plots the latest valid observation in each bucket, preferring a source
+date over a capture date within that bucket. Empty buckets remain gaps. The
+tooltip identifies the observation date and native point count. Account logos
+appear where the account registry provides them. Qualifying counters,
+certificates, and foreign currencies stay off this scale.
 The Cash rewards measure combines selected cash-value card accounts.
 Activity, Statement earnings and Earning rate each show one program component.
 

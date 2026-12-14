@@ -39,6 +39,7 @@ export type QuestionPreset = {
 	review?: 'unreviewed';
 	options?: { excludeCategoryId: string };
 	runway?: RunwayPreset;
+	dashboard?: { order: number; centsPerPoint?: number };
 };
 
 export function parseQuestionPreset(row: Record<string, unknown>): QuestionPreset | null {
@@ -59,6 +60,45 @@ export function parseQuestionPreset(row: Record<string, unknown>): QuestionPrese
 	}
 	if (!value || typeof value !== 'object' || Array.isArray(value)) return null;
 	const { metric, options, ...f } = value as QuestionPreset & { metric?: string };
+	if (metric === 'dashboard') {
+		const dashboard = options as QuestionPreset['dashboard'];
+		const reward = (f.measure as string) === 'rewards';
+		if (
+			Object.keys(f).some((key) => !['measure', 'groupBy', 'bucket'].includes(key)) ||
+			!buckets.includes(f.bucket) ||
+			!dashboard ||
+			!Number.isSafeInteger(dashboard.order) ||
+			dashboard.order < 1 ||
+			Object.keys(dashboard).some((key) => !['order', 'centsPerPoint'].includes(key))
+		)
+			return null;
+		if (reward) {
+			const cents = dashboard.centsPerPoint;
+			if (
+				typeof cents !== 'number' ||
+				!Number.isFinite(cents) ||
+				cents <= 0 ||
+				f.groupBy !== undefined
+			)
+				return null;
+		} else if (
+			dashboard.centsPerPoint !== undefined ||
+			!GROUPS.includes(f.groupBy) ||
+			(f.measure !== 'spending' && f.measure !== 'balances') ||
+			(f.measure === 'balances' && ['category', 'trip'].includes(f.groupBy))
+		)
+			return null;
+		return {
+			id: row.id,
+			name: row.name.trim(),
+			description: typeof row.description === 'string' ? row.description : '',
+			measure: reward ? 'balances' : f.measure,
+			groupBy: reward ? 'account' : f.groupBy,
+			bucket: f.bucket,
+			activePreset: '',
+			dashboard
+		};
+	}
 	if (
 		Object.keys(value).some((key) => !filterKeys.includes(key)) ||
 		(metric !== undefined && metric !== 'runway') ||
@@ -99,11 +139,30 @@ export function parseQuestionPreset(row: Record<string, unknown>): QuestionPrese
 }
 
 export function applyQuestionPreset(preset: QuestionPreset, controls: Controls): Controls {
+	const centsPerPoint = preset.dashboard?.centsPerPoint;
+	if (centsPerPoint !== undefined) {
+		return {
+			...controls,
+			chartData: 'rewards',
+			bucket: preset.bucket,
+			rewardFilters: {
+				...controls.rewardFilters,
+				measure: 'balances',
+				centsPerPoint,
+				hidden: { ...controls.rewardFilters.hidden, balances: [] }
+			}
+		};
+	}
 	return {
 		...controls,
 		...setMeasure(preset, preset.measure),
 		groupBy: preset.groupBy,
-		activePreset: preset.activePreset,
+		balanceGroup: undefined,
+		...(preset.dashboard ? { chartData: 'money' as const, presentation: 'chart' as const } : {}),
+		...(preset.dashboard && preset.measure === 'balances'
+			? { flows: ['spending', 'income'] as Controls['flows'] }
+			: {}),
+		activePreset: preset.dashboard ? controls.activePreset : preset.activePreset,
 		dateStart: preset.dateStart ?? controls.dateStart,
 		dateEnd: preset.dateEnd ?? controls.dateEnd,
 		bucket: preset.bucket,

@@ -39,6 +39,9 @@ import {
 import {
 	accumulate,
 	accountGroup,
+	balanceType,
+	BALANCE_TYPE_LABELS,
+	type BalanceType,
 	assetClass,
 	bucketize,
 	deriveBalances,
@@ -53,7 +56,15 @@ import {
 } from './series';
 
 export const STORAGE_KEY = 'networth-ui';
-export const GROUPS = ['account', 'bank', 'type', 'asset', 'category', 'trip'] as const;
+export const GROUPS = [
+	'account',
+	'bank',
+	'type',
+	'asset',
+	'balance_type',
+	'category',
+	'trip'
+] as const;
 export const FRIEND_PAID = 'friend-paid';
 export const REWARDS_PAID = 'rewards-paid';
 export const BENEFITS_PAID = 'benefits-paid';
@@ -73,9 +84,10 @@ export const SOURCE_LABELS = {
 } as const;
 /** One measure choice: balances, or a flow direction (net = spending and income). */
 export type Measure = 'balances' | 'net' | 'spending' | 'income';
-export const REWARD_MEASURES = ['purchases', 'activity', 'statements', 'rate'] as const;
+export const REWARD_MEASURES = ['purchases', 'activity', 'statements', 'rate', 'balances'] as const;
 export type RewardMeasure = (typeof REWARD_MEASURES)[number];
 export interface RewardFilters {
+	centsPerPoint?: number;
 	cashAccounts: string[] | null;
 	component: string | null;
 	measure: RewardMeasure;
@@ -99,10 +111,14 @@ export interface Controls {
 	dateEnd: string;
 	bucket: Bucket;
 	groupBy: GroupBy;
+	balanceGroup?: BalanceType;
 	kind: 'bar' | 'area' | 'line';
 	flows: ('spending' | 'income')[];
 	cumulativeChoice: boolean | null;
-	hidden: Record<Exclude<GroupBy, 'trip'>, string[]> & { trip?: string[] };
+	hidden: Record<Exclude<GroupBy, 'trip' | 'balance_type'>, string[]> & {
+		trip?: string[];
+		balance_type?: string[];
+	};
 	/** Open category in the category drill-down ('' = top level): a catalog id,
 	 * checked against the live tree when the view is built. */
 	categoryNode: string;
@@ -190,6 +206,12 @@ export function readControls(
 		showCashback: saved.showCashback === true,
 		chartData: choice(saved.chartData, ['money', 'rewards'], 'money'),
 		rewardFilters: {
+			centsPerPoint:
+				typeof reward.centsPerPoint === 'number' &&
+				Number.isFinite(reward.centsPerPoint) &&
+				reward.centsPerPoint > 0
+					? reward.centsPerPoint
+					: undefined,
 			cashAccounts: Array.isArray(reward.cashAccounts) ? strings(reward.cashAccounts) : null,
 			component: typeof reward.component === 'string' ? reward.component : null,
 			measure: choice(reward.measure, REWARD_MEASURES, 'purchases'),
@@ -200,7 +222,8 @@ export function readControls(
 				),
 				activity: strings(rewardHidden.activity),
 				statements: strings(rewardHidden.statements),
-				rate: strings(rewardHidden.rate)
+				rate: strings(rewardHidden.rate),
+				balances: strings(rewardHidden.balances)
 			}
 		},
 		txnFilter: {
@@ -239,6 +262,12 @@ export function readControls(
 		dateEnd: range.end,
 		bucket: choice(saved.bucket, ['day', 'week', 'month', 'year'], 'day'),
 		groupBy,
+		balanceGroup:
+			groupBy === 'account' &&
+			typeof saved.balanceGroup === 'string' &&
+			Object.hasOwn(BALANCE_TYPE_LABELS, saved.balanceGroup)
+				? (saved.balanceGroup as BalanceType)
+				: undefined,
 		kind: choice(saved.kind, ['bar', 'area', 'line'], 'bar'),
 		flows,
 		cumulativeChoice: typeof saved.cumulativeChoice === 'boolean' ? saved.cumulativeChoice : null,
@@ -287,6 +316,17 @@ export function setMeasure(
 		measure: 'activity',
 		flows: measure === 'net' ? ['spending', 'income'] : [measure]
 	};
+}
+
+/** Keep explicit flows when changing grouping, and retain the default automatic behavior. */
+export function selectDashboardGroup(state: Controls, groupBy: GroupBy): Controls {
+	const measure =
+		groupBy === 'category' ||
+		groupBy === 'trip' ||
+		(state.measure === 'activity' && state.flows.length === 1)
+			? 'activity'
+			: 'balances';
+	return { ...state, groupBy, measure, balanceGroup: undefined };
 }
 
 /** Names for the per-bucket and running-total choices: levels change, flows add up. */
@@ -376,6 +416,10 @@ export function buildView(
 			: ids.has(t.account_id ?? '')
 	);
 	const { groupBy, bucket, dateStart: start, dateEnd: end } = state;
+	if (groupBy === 'account' && state.balanceGroup && state.measure === 'balances') {
+		accounts = accounts.filter((account) => balanceType(account) === state.balanceGroup);
+	}
+
 	const mode = state.flows.length === 1 ? state.flows[0] : 'signed';
 	const isFlow = state.measure === 'activity' || groupBy === 'category' || groupBy === 'trip';
 	const tree = categoryTree(categories);

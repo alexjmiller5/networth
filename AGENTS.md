@@ -6,7 +6,7 @@ protects the site and every API route.
 
 ## Financial data contract
 
-- `/api/finance`, `/api/trips`, `/api/benefits`, `/api/investments`, and `/api/rewards` are the data paths. `SOMA_HUB_URL` comes from this project's owning ENV item and is delivered as a
+- `/api/finance`, `/api/trips`, `/api/benefits`, `/api/investments`, and `/api/rewards` are the financial data paths. `SOMA_HUB_URL` comes from this project's owning ENV item and is delivered as a
   plain deployment variable by `scripts/sync-secrets.sh --deploy`;
   `SOMA_HUB_TOKEN` is this server's own Soma credential, enrolled with a
   read-only profile (broad `tables:read`, since reward and asset reads take
@@ -97,6 +97,11 @@ protects the site and every API route.
   purchase. Never allocate statement totals or unvalued points to purchases.
   Owned shares inherit the original purchase rate. The overlay leaves flow
   totals intact and respects chart filters and amount concealment.
+- `/api/questions` reads owner-curated Soma `networth_presets` rows. Presets with
+  `metric: dashboard` are shown as ordered buttons. They retain the current date
+  range and leave chart controls editable. Reward balance settings include the
+  estimate in cents per point. The existing browser Saved views store remains
+  independent of these shared presets.
 - Saved views preserve the current chart controls in browser storage under a
   user-supplied name. Reapplying a view validates its fields and recomputes
   relative dates. Device-wide amount concealment stays independent of views.

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { readControls, measureOf, buildView } from './controls';
+import { readControls, measureOf, buildView, selectDashboardGroup } from './controls';
 import { formatMoney } from './display';
 import { applyQuestionPreset, parseQuestionPreset, questionIsActive } from './question-presets';
 
@@ -255,4 +255,65 @@ it('reads a runway scenario from the supported question payload and rejects unre
 	).toBeNull();
 	expect(savedQuestion({ ...filters, review: 'unreviewed' })).toBeNull();
 	expect(savedQuestion({ ...filters, metric: 'unknown' })).toBeNull();
+});
+
+it('applies Soma quick presets without changing dates or device privacy', () => {
+	const controls = readControls(undefined, '2025-01-01', '2025-06-30');
+	controls.hideAmounts = true;
+	controls.activePreset = '';
+	const parse = (filters: object) =>
+		parseQuestionPreset({ ...row, filters: JSON.stringify(filters) });
+	const spending = parse({
+		metric: 'dashboard',
+		measure: 'spending',
+		groupBy: 'category',
+		bucket: 'month',
+		options: { order: 2 }
+	});
+	expect(spending?.dashboard?.order).toBe(2);
+	const byAccount = selectDashboardGroup(applyQuestionPreset(spending!, controls), 'account');
+	expect(measureOf(byAccount)).toBe('spending');
+	expect(byAccount).toMatchObject({
+		groupBy: 'account',
+		bucket: 'month',
+		activePreset: '',
+		dateStart: controls.dateStart,
+		dateEnd: controls.dateEnd,
+		hideAmounts: true
+	});
+	const rewards = parse({
+		metric: 'dashboard',
+		measure: 'rewards',
+		bucket: 'month',
+		options: { order: 3, centsPerPoint: 1 }
+	});
+	expect(applyQuestionPreset(rewards!, byAccount)).toMatchObject({
+		chartData: 'rewards',
+		rewardFilters: { measure: 'balances', centsPerPoint: 1 }
+	});
+	expect(
+		parse({ measure: 'rewards', groupBy: 'account', bucket: 'month', activePreset: '90D' })
+	).toBeNull();
+	expect(
+		parse({
+			metric: 'dashboard',
+			measure: 'rewards',
+			bucket: 'month',
+			options: { order: 3, centsPerPoint: -1 }
+		})
+	).toBeNull();
+	const balances = parse({
+		metric: 'dashboard',
+		measure: 'balances',
+		groupBy: 'balance_type',
+		bucket: 'month',
+		options: { order: 1 }
+	});
+	const closing = applyQuestionPreset(balances!, byAccount);
+	expect(measureOf(selectDashboardGroup(closing, 'category'))).toBe('net');
+	expect(closing).toMatchObject({
+		chartData: 'money',
+		measure: 'balances',
+		groupBy: 'balance_type'
+	});
 });

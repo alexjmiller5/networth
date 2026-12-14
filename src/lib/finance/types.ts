@@ -126,4 +126,4 @@ export interface PointsBalance {
 }
 
 export type AssetClass = 'cash' | 'investments' | 'deposits';
-export type GroupBy = 'account' | 'bank' | 'type' | 'asset' | 'category' | 'trip';
+export type GroupBy = 'account' | 'bank' | 'type' | 'asset' | 'balance_type' | 'category' | 'trip';

@@ -62,6 +62,10 @@
 		bucket?: Bucket;
 		kind?: 'area' | 'bar' | 'line';
 		net?: boolean;
+		/** Independent observations can have different source dates within a bucket. */
+		independent?: boolean;
+		mutedKeys?: string[];
+		coveredRange?: { start: string; end: string };
 		/** Overlay a dashed net-total line (assets minus debt) on the stack. */
 		legendKeys: string[];
 		hidden: string[];
@@ -93,6 +97,9 @@
 		hideAmounts = false,
 		kind = 'bar',
 		net = false,
+		independent = false,
+		mutedKeys = [],
+		coveredRange,
 		legendKeys,
 		hidden,
 		applicable,
@@ -336,8 +343,13 @@
 	const tooltipTitle = (items: { dataIndex: number }[]): string => {
 		const raw = data.dates[items[0]?.dataIndex ?? -1];
 		if (!raw) return '';
-		if (bucket === 'year') return dayjs(raw).format('YYYY');
-		if (bucket === 'month') return dayjs(raw).format('MMMM YYYY');
+		if (bucket === 'year' || bucket === 'month') {
+			const label = dayjs(raw).format(bucket === 'year' ? 'YYYY' : 'MMMM YYYY');
+			const end = dayjs(raw).endOf(bucket).format('YYYY-MM-DD');
+			return coveredRange && (raw < coveredRange.start || end > coveredRange.end)
+				? `${label} (partial)`
+				: label;
+		}
 		if (bucket === 'week') return `Week of ${dayjs(raw).format('MMM D, YYYY')}`;
 		return dayjs(raw).format('ddd, MMM D, YYYY');
 	};
@@ -346,6 +358,7 @@
 	const selectedAverage = $derived(averageValue(data));
 	const slots = $derived(new Map(legendKeys.map((key, i) => [key, i])));
 	function color(key: string): string {
+		if (theme && mutedKeys.includes(key)) return theme.mutedInk;
 		return theme
 			? colorForSlot(
 					slotFor?.(key) ?? slots.get(key) ?? 0,
@@ -426,7 +439,7 @@
 									borderColor: color(s.key),
 									backgroundColor: color(s.key),
 									borderWidth: 2,
-									pointRadius: 0,
+									pointRadius: independent ? 5 : 0,
 									pointHoverRadius: 5,
 									pointBorderColor: chartTheme.surface,
 									pointBorderWidth: 2,
@@ -453,7 +466,7 @@
 				scales: {
 					x: {
 						type: 'time',
-						stacked: true,
+						stacked: !independent,
 						offset: kind === 'bar',
 						grid: { display: false },
 						border: { color: chartTheme.gridline },
@@ -471,7 +484,7 @@
 						}
 					},
 					y: {
-						stacked: true,
+						stacked: !independent,
 						beginAtZero: true,
 						grid: { color: chartTheme.gridline, lineWidth: 1 },
 						border: { display: false },
@@ -541,6 +554,7 @@
 								return lines;
 							},
 							footer: (items) => {
+								if (independent) return [];
 								// the Net row already IS the total - don't double-count it
 								const total = tooltipTotal(items);
 								const i = items[0]?.dataIndex ?? -1;

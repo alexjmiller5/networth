@@ -79,6 +79,40 @@ async function click(selector) {
 const moneyChart = 'canvas[aria-label^="Financial series"]';
 const rewardChart = '[aria-label="Reward chart"] canvas';
 const mode = '[aria-label="Chart data"]';
+const presets = [
+	{
+		id: 'balances',
+		name: 'Balances',
+		description: '',
+		measure: 'balances',
+		groupBy: 'balance_type',
+		bucket: 'month',
+		dashboard: { order: 1 }
+	},
+	{
+		id: 'spending',
+		name: 'Spending',
+		description: '',
+		measure: 'spending',
+		groupBy: 'category',
+		bucket: 'month',
+		dashboard: { order: 2 }
+	},
+	{
+		id: 'rewards',
+		name: 'Rewards',
+		description: '',
+		measure: 'balances',
+		groupBy: 'account',
+		bucket: 'month',
+		dashboard: { order: 3, centsPerPoint: 1 }
+	}
+];
+const rewardSnapshot = (amount, date) => ({
+	basis: 'available',
+	status: 'available',
+	selected: { exact_amount: amount, source_date: date, period_start: null }
+});
 const rewards = {
 	legacyBalances: [],
 	cashRewards: [
@@ -114,6 +148,7 @@ const rewards = {
 					unit: 'USD',
 					currency: 'USD',
 					balanceGroups: [{ basis: 'available', status: 'available' }],
+					balanceHistory: [rewardSnapshot('125', '2030-01-20')],
 					balances: [
 						{
 							id: 'first',
@@ -155,6 +190,10 @@ const rewards = {
 			components: [
 				{
 					id: 'ordinary-points',
+					balanceHistory: [
+						rewardSnapshot('5000', '2030-01-20'),
+						rewardSnapshot('6000', '2030-02-01')
+					],
 					role: 'redeemable',
 					unit: 'points',
 					currency: null,
@@ -245,7 +284,7 @@ try {
             { program: 'Example legacy points', points: 50, scrapedAt: '2030-02-01' }
           ]
         });
-        if (path === '/api/questions') return Response.json([]);
+        if (path === '/api/questions') return Response.json(${JSON.stringify(presets)});
         if (path === '/api/markers') return Response.json({ markers: [
           {id:'marker-1', date:'2030-01-20', end:null, title:'Example event'},
           {id:'marker-2', date:'2030-01-20', end:'2030-01-22', title:'Overlapping event'}
@@ -514,6 +553,41 @@ try {
 		`performance.timeOrigin !== ${rewardPage} && window.rewardReads === 1 && document.querySelector(${JSON.stringify(rewardChart)})`
 	);
 	assert.doesNotMatch(await evaluate('document.body.innerText'), /Showing saved rewards data from/);
+
+	const presetButtons = '[aria-label="Dashboard presets"]';
+	await click(`${presetButtons} button:nth-child(1)`);
+	await until(
+		`document.querySelector('[aria-label="Group by"]').textContent.includes('By balance type')`
+	);
+	await click(`${presetButtons} button:nth-child(2)`);
+	await until(`document.querySelector('[aria-label="Bucket"]').textContent.includes('Monthly')`);
+	await selectOption('Bucket', 'year');
+	await selectOption('Group by', 'account');
+	await until(
+		`document.body.innerText.includes('Spending') && !document.body.innerText.includes('Net flow')`
+	);
+	await click(`${presetButtons} button:nth-child(3)`);
+	await until(`document.querySelector('[aria-label="Available reward balances"] canvas')`);
+	assert.equal(await evaluate('document.querySelectorAll("canvas").length'), 1);
+	assert.ok(
+		await evaluate(
+			`document.querySelector('[aria-label="Date range"]').textContent.includes('ALL')`
+		),
+		'Presets preserve the date range'
+	);
+	assert.ok(
+		await evaluate(
+			`document.querySelector('[aria-label="Available reward balances"]').innerText.includes('1¢ per point')`
+		)
+	);
+	await until(
+		`document.querySelector('button[title="Toggle Ordinary Points"]') && document.querySelector('button[title="Toggle Example Cash"]')`
+	);
+	await click('button[title="Toggle Ordinary Points"]');
+	await until(
+		`document.querySelector('button[title="Toggle Ordinary Points"]').getAttribute('aria-pressed') === 'false'`
+	);
+	assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'));
 
 	console.log(
 		'PASS: chart modes, account review dates, saved views, marker lanes, cashback hatching and tooltip, and mobile layout'

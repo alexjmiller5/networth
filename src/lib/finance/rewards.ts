@@ -68,6 +68,7 @@ interface Component {
 	events: RewardEvent[];
 	balances: Balance[];
 	balanceGroups: BalanceGroup[];
+	balanceHistory?: BalanceGroup[];
 	earned: string | null;
 	pendingEarned: string | null;
 	redeemed: string | null;
@@ -215,7 +216,11 @@ export function sumRewardUnits(values: string[]): string | null {
 const balanceScope = (row: Balance) => JSON.stringify([row.component_id, row.basis]);
 const precision = (row: Balance): BalanceGroup['precision'] =>
 	row.source_date ? 'date' : row.source_as_of ? 'timestamp' : 'undated';
-function balanceGroups(rows: Balance[], complete: boolean): Map<string, BalanceGroup[]> {
+function balanceGroups(
+	rows: Balance[],
+	complete: boolean,
+	historical = false
+): Map<string, BalanceGroup[]> {
 	const index = new Map<string, Balance>();
 	const invalid = new Set<string>();
 	const next = new Map<string, Balance[]>();
@@ -262,7 +267,8 @@ function balanceGroups(rows: Balance[], complete: boolean): Map<string, BalanceG
 			balanceScope(row),
 			precision(row),
 			row.period_start,
-			row.period_end_exclusive
+			row.period_end_exclusive,
+			historical ? (row.source_date ?? row.source_as_of ?? row.scraped_at) : null
 		]);
 		partitions.set(key, [...(partitions.get(key) ?? []), row]);
 	}
@@ -501,9 +507,15 @@ export function assembleRewards(
 		)
 			stubs.set(legacy.id, { ...row, id: legacy.id, supersedes_id: null });
 	}
-	const selected = balanceGroups([...balances, ...stubs.values()], options.complete);
-	for (const component of components.values())
+	const balanceVersions = [...balances, ...stubs.values()];
+	const selected = balanceGroups(balanceVersions, options.complete);
+	const history = balanceGroups(balanceVersions, options.complete, true);
+	for (const component of components.values()) {
 		component.balanceGroups = selected.get(component.id) ?? [];
+		component.balanceHistory = (history.get(component.id) ?? []).filter(
+			(group) => group.basis === 'available' && group.selected && !group.selected.period_start
+		);
+	}
 	const terms = (options.terms ?? []).filter((r) => r.deleted_at == null).map(parseTerm);
 	for (const term of terms) {
 		const program = programs.get(term.program_id);

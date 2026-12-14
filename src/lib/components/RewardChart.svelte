@@ -20,6 +20,7 @@
 	import IconPercentage from '@tabler/icons-svelte/icons/percentage';
 	import IconFileInvoice from '@tabler/icons-svelte/icons/file-invoice';
 
+	import { rewardBalanceChart } from '$lib/finance/reward-balances';
 	import type { Rewards } from '$lib/finance/rewards';
 	import {
 		cashRewardRate,
@@ -41,6 +42,7 @@
 		bucket,
 		hideAmounts,
 		filters = $bindable(),
+		logoFor,
 		chartRange
 	}: {
 		data?: Rewards & {
@@ -55,19 +57,22 @@
 		bucket: Bucket;
 		hideAmounts: boolean;
 		filters: RewardFilters;
+		logoFor: (accountId: string | null) => string | undefined;
 		chartRange: Snippet<[Snippet]>;
 	} = $props();
 	const MEASURE_LABELS: Record<RewardMeasure, string> = {
 		purchases: 'Cash rewards',
 		activity: 'Activity',
 		statements: 'Statement earnings',
-		rate: 'Earning rate'
+		rate: 'Earning rate',
+		balances: 'Available balances'
 	};
 	const MEASURE_KEYS: Record<RewardMeasure, string[]> = {
 		purchases: ['regular', 'bonus'],
 		activity: ['earned', 'redeemed', 'expired', 'adjusted'],
 		statements: ['period_base', 'period_bonus', 'period_other'],
-		rate: ['rate']
+		rate: ['rate'],
+		balances: []
 	};
 	const LABELS: Record<string, string> = {
 		regular: 'Regular cashback',
@@ -97,7 +102,8 @@
 		purchases: IconWallet,
 		activity: IconActivity,
 		statements: IconFileInvoice,
-		rate: IconPercentage
+		rate: IconPercentage,
+		balances: IconWallet
 	};
 
 	const units = $derived(
@@ -111,6 +117,44 @@
 			}))
 		)
 	);
+	const centsPerPoint = $derived(filters.centsPerPoint ?? 1);
+	const balances = $derived(
+		filters.measure === 'balances'
+			? rewardBalanceChart(data, dateStart, dateEnd, bucket, centsPerPoint)
+			: rewardBalanceChart(undefined, dateStart, dateEnd, bucket, centsPerPoint)
+	);
+	const balanceKeys = $derived(balances.units.map(({ component }) => component.id));
+	const balanceUnits = $derived(new Map(balances.units.map((unit) => [unit.component.id, unit])));
+	const balanceHidden = $derived(
+		filters.hidden.balances.filter((key) => balanceKeys.includes(key))
+	);
+	const balanceApplicable = $derived(
+		balances.data.series
+			.filter((series) => series.data.some((amount) => amount !== null))
+			.map((series) => series.key)
+	);
+	const visibleBalances = $derived({
+		dates: balances.data.dates,
+		series: balances.data.series.filter((series) => !balanceHidden.includes(series.key))
+	});
+	function balanceLabel(key: string, date?: string) {
+		const unit = balanceUnits.get(key);
+		if (!unit) return key;
+		const { program, component } = unit;
+		const label =
+			program.components.length > 1 ? `${program.label} · ${component.label}` : program.label;
+		const observation = date && balances.observations.get(key)?.get(date);
+		if (!observation) return label;
+		const asOf = `${observation.captured ? 'Captured' : 'As of'} ${observation.asOf.slice(0, 10)}`;
+		if (component.currency === 'USD' || hideAmounts) return `${label} (${asOf})`;
+		return `${label} (${observation.amount.toLocaleString('en-US', { maximumFractionDigits: 8 })} ${component.unit}, ${asOf})`;
+	}
+	function toggleBalance(key: string) {
+		const next = balanceHidden.includes(key)
+			? balanceHidden.filter((item) => item !== key)
+			: [...balanceHidden, key];
+		filters.hidden.balances = balanceApplicable.every((item) => next.includes(item)) ? [] : next;
+	}
 	const cashUnits = $derived(
 		units.filter((unit) => cashRewardRate(unit.program, unit.component) !== null)
 	);
@@ -165,7 +209,7 @@
 	);
 	const lens = $derived(filters.lens === 'dollars' && dollarsApply ? 'dollars' : 'units');
 	const series = $derived(
-		selected
+		selected && measure !== 'balances'
 			? measure === 'purchases'
 				? cashRewardSeries(
 						cashEntries,
@@ -291,7 +335,7 @@
 							>{/if}
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>
-			{:else}
+			{:else if measure !== 'balances'}
 				<Select.Root
 					type="single"
 					value={selected.key}
@@ -327,7 +371,7 @@
 						/>{/each}
 				</Select.Content>
 			</Select.Root>
-			{#if measure !== 'purchases'}
+			{#if measure !== 'purchases' && measure !== 'balances'}
 				<Select.Root
 					type="single"
 					value={lens}
@@ -349,54 +393,119 @@
 					</Select.Content>
 				</Select.Root>
 			{/if}
-			<DropdownMenu.Root>
-				<DropdownMenu.Trigger>
-					{#snippet child({ props })}
-						<Button
-							{...props}
-							variant={filters.hidden[measure].length ? 'default' : 'outline'}
-							size="sm"
-							class="min-h-9 font-normal"
-						>
-							<IconFilter size={16} />
-							{filters.hidden[measure].length
-								? `Hiding ${filters.hidden[measure].length}`
-								: 'All series'}
-							<IconChevronDown size={16} />
-						</Button>
-					{/snippet}
-				</DropdownMenu.Trigger>
-				<DropdownMenu.Content class="w-56">
-					{#each legendKeys as key (key)}
-						{@const Icon = ICONS[key]}
-						<DropdownMenu.CheckboxItem
-							checked={!filters.hidden[measure].includes(key)}
-							disabled={!applicable.includes(key)}
-							closeOnSelect={false}
-							onCheckedChange={(checked) => {
-								const next = checked
-									? filters.hidden[measure].filter((k) => k !== key)
-									: [...filters.hidden[measure], key];
-								// Hiding everything would blank the chart: snap back to all.
-								filters.hidden[measure] =
-									measure !== 'purchases' && next.length >= legendKeys.length ? [] : next;
-							}}><Icon size={16} class="mr-1.5" />{LABELS[key]}</DropdownMenu.CheckboxItem
-						>
-					{/each}
-					{#if filters.hidden[measure].length}
-						<DropdownMenu.Separator />
-						<DropdownMenu.Item onclick={() => (filters.hidden[measure] = [])}
-							>Show all</DropdownMenu.Item
-						>
-					{/if}
-				</DropdownMenu.Content>
-			</DropdownMenu.Root>
+			{#if measure === 'balances'}
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<Button
+								{...props}
+								variant={balanceHidden.length ? 'default' : 'outline'}
+								class="min-h-9"
+							>
+								<IconFilter size={16} />{balanceHidden.length
+									? `Hiding ${balanceHidden.length}`
+									: 'All reward accounts'}
+								<IconChevronDown size={16} />
+							</Button>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content class="max-h-80 max-w-[calc(100vw-2rem)] overflow-y-auto">
+						{#each balanceKeys as key (key)}
+							<DropdownMenu.CheckboxItem
+								checked={!balanceHidden.includes(key)}
+								closeOnSelect={false}
+								disabled={!balanceApplicable.includes(key)}
+								onCheckedChange={() => toggleBalance(key)}
+							>
+								<IconCoin size={16} class="mr-1.5" />{balanceLabel(key)}
+							</DropdownMenu.CheckboxItem>
+						{/each}
+						{#if balanceHidden.length}
+							<DropdownMenu.Item onclick={() => (filters.hidden.balances = [])}
+								>Show all</DropdownMenu.Item
+							>
+						{/if}
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+			{:else}
+				<DropdownMenu.Root>
+					<DropdownMenu.Trigger>
+						{#snippet child({ props })}
+							<Button
+								{...props}
+								variant={filters.hidden[measure].length ? 'default' : 'outline'}
+								size="sm"
+								class="min-h-9 font-normal"
+							>
+								<IconFilter size={16} />
+								{filters.hidden[measure].length
+									? `Hiding ${filters.hidden[measure].length}`
+									: 'All series'}
+								<IconChevronDown size={16} />
+							</Button>
+						{/snippet}
+					</DropdownMenu.Trigger>
+					<DropdownMenu.Content class="w-56">
+						{#each legendKeys as key (key)}
+							{@const Icon = ICONS[key]}
+							<DropdownMenu.CheckboxItem
+								checked={!filters.hidden[measure].includes(key)}
+								disabled={!applicable.includes(key)}
+								closeOnSelect={false}
+								onCheckedChange={(checked) => {
+									const next = checked
+										? filters.hidden[measure].filter((k) => k !== key)
+										: [...filters.hidden[measure], key];
+									// Hiding everything would blank the chart: snap back to all.
+									filters.hidden[measure] =
+										measure !== 'purchases' && next.length >= legendKeys.length ? [] : next;
+								}}><Icon size={16} class="mr-1.5" />{LABELS[key]}</DropdownMenu.CheckboxItem
+							>
+						{/each}
+						{#if filters.hidden[measure].length}
+							<DropdownMenu.Separator />
+							<DropdownMenu.Item onclick={() => (filters.hidden[measure] = [])}
+								>Show all</DropdownMenu.Item
+							>
+						{/if}
+					</DropdownMenu.Content>
+				</DropdownMenu.Root>
+			{/if}
 		</div>
 	{/if}
 {/snippet}
 {@render chartRange(programControls)}
 
-{#if selected}
+{#if selected && measure === 'balances'}
+	<section class="min-w-0" aria-label="Available reward balances">
+		<h2 class="text-sm font-semibold">Available balances by rewards account</h2>
+		<p class="mb-3 text-xs text-muted-foreground">
+			Estimated USD at {centsPerPoint}¢ per point. Cash is shown at face value. Gaps indicate no
+			recorded balance.
+		</p>
+		<BalanceChart
+			data={visibleBalances}
+			kind="line"
+			independent
+			{bucket}
+			{hideAmounts}
+			legendKeys={balanceKeys}
+			hidden={balanceHidden}
+			applicable={balanceApplicable}
+			onToggle={toggleBalance}
+			labelFor={balanceLabel}
+			slotFor={(key) => balanceKeys.indexOf(key)}
+			iconFor={(key) => logoFor(balanceUnits.get(key)?.program.account_id ?? null)}
+			iconComponent={() => IconCoin}
+			ariaLabel="Available reward balances by account for the selected date range"
+		/>
+		{#if !balanceApplicable.length}
+			<p class="mt-3 text-sm text-muted-foreground">
+				No available reward balances recorded in this date range.
+			</p>
+		{/if}
+	</section>
+{:else if selected}
 	<section class="min-w-0" aria-label="Reward chart">
 		<div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
 			<h2 class="text-sm font-semibold">

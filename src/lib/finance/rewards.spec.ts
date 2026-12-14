@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { rewardBalanceChart } from './reward-balances';
 import {
 	assembleRewards,
 	cardGuidance,
@@ -1006,4 +1007,55 @@ describe('statement earnings', () => {
 			view([period({ details: { base_bonus: [{ kind: 'extra', units: '1' }] } })])
 		).toThrow('Invalid reward data');
 	});
+});
+
+it('charts observations across accounts, keeps empty periods, and converts 100 points to one dollar', () => {
+	const value = assembleRewards(
+		[program],
+		[
+			component,
+			{
+				...component,
+				id: 'cash',
+				component_key: 'cash',
+				role: 'cash_reward',
+				unit: 'USD',
+				currency: 'USD'
+			}
+		],
+		[],
+		[
+			snapshot(),
+			snapshot({ id: 'corrected', supersedes_id: 'balance', points: 125, exact_amount: '125' }),
+			snapshot({ id: 'later', source_date: '2030-03-03', scraped_at: '2030-03-04T00:00:00.000Z' }),
+			snapshot({
+				id: 'capture',
+				source_date: null,
+				scraped_at: '2030-03-09T00:00:00.000Z',
+				points: 1000,
+				exact_amount: '1000'
+			}),
+			snapshot({ id: 'cash-observation', component_id: 'cash', points: 9.5, exact_amount: '9.5' })
+		],
+		{ complete: true }
+	);
+	const history = rewardBalanceChart(value, '2030-01-01', '2030-03-31', 'month', 1);
+	expect(history.data).toEqual({
+		dates: ['2030-01-01', '2030-02-01', '2030-03-01'],
+		series: [
+			{ key: 'cash', data: [9.5, null, null] },
+			{ key: 'points', data: [1.25, null, 1] }
+		]
+	});
+	expect(history.observations.get('points')?.get('2030-01-01')).toMatchObject({
+		amount: 125,
+		captured: false
+	});
+	expect(
+		rewardBalanceChart(value, '2030-03-09', '2030-03-09', 'day', 1).data.series[1].data
+	).toEqual([10]);
+	expect(
+		rewardBalanceChart(run([], [snapshot()], false), '2030-01-01', '2030-01-31', 'month', 1).data
+			.series[0].data
+	).toEqual([null]);
 });

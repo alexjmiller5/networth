@@ -96,9 +96,35 @@ export function assetClass(account: Account): AssetClass {
 	return ['brokerage', 'ira', '401k'].includes(account.type) ? 'investments' : 'cash';
 }
 
+export const BALANCE_TYPE_LABELS = {
+	cash: 'Cash',
+	taxable: 'Taxable investments',
+	retirement: 'Retirement',
+	liabilities: 'Liabilities',
+	deposits: 'Deposits'
+} as const;
+export type BalanceType = keyof typeof BALANCE_TYPE_LABELS;
+
+export function balanceType(account: Account): BalanceType {
+	switch (account.type) {
+		case 'brokerage':
+			return 'taxable';
+		case 'ira':
+		case '401k':
+			return 'retirement';
+		case 'credit_card':
+			return 'liabilities';
+		case 'security_deposit':
+			return 'deposits';
+		default:
+			return 'cash';
+	}
+}
+
 export function accountGroup(account: Account, groupBy: GroupBy): string {
 	if (groupBy === 'account') return account.id;
 	if (groupBy === 'bank') return account.bank;
+	if (groupBy === 'balance_type') return balanceType(account);
 	if (groupBy === 'asset') return assetClass(account);
 	return account.type;
 }

@@ -17,6 +17,7 @@
 	import { formatMoney, formatCoverage, valuationLabel } from '$lib/finance/display';
 	import IconEye from '@tabler/icons-svelte/icons/eye';
 	import IconEyeOff from '@tabler/icons-svelte/icons/eye-off';
+	import { applyQuestionPreset, type QuestionPreset } from '$lib/finance/question-presets';
 	import { readDashboard } from '$lib/offline';
 	import Seo from '$lib/components/seo.svelte';
 	import BalanceChart from '$lib/components/BalanceChart.svelte';
@@ -76,12 +77,18 @@
 		BENEFITS_PAID,
 		readControls,
 		STATUS_LABELS,
+		selectDashboardGroup,
 		toggleHidden,
 		totalLabels,
 		writeControls,
 		type Controls
 	} from '$lib/finance/controls';
-	import { accountGroup, type Bucket } from '$lib/finance/series';
+	import {
+		accountGroup,
+		BALANCE_TYPE_LABELS,
+		type BalanceType,
+		type Bucket
+	} from '$lib/finance/series';
 	import type { Account, AssetClass, GroupBy, AccountCoverage } from '$lib/finance/types';
 	import type { Estate } from '$lib/finance/assemble';
 	import { readSavedViews, writeSavedViews, type SavedView } from '$lib/finance/saved-views';
@@ -198,6 +205,12 @@
 			...(rewardData?.programs ?? []).flatMap((p) =>
 				p.components.flatMap((c) => [
 					...c.events.map((e) => e.event_date),
+					...(c.balanceHistory ?? []).map((g) =>
+						(g.selected?.source_date ?? g.selected?.source_as_of ?? g.selected?.scraped_at)?.slice(
+							0,
+							10
+						)
+					),
 					...(c.statements?.periods ?? []).map((p) => p.closing)
 				])
 			)
@@ -219,8 +232,10 @@
 	let controls = $state(
 		untrack(() => {
 			const saved = dashboardControls(readControls(storage, minDate, maxDate));
-			if (new URLSearchParams(window.location.search).get('chartData') === 'rewards')
+			if (new URLSearchParams(window.location.search).get('chartData') === 'rewards') {
 				saved.chartData = 'rewards';
+				saved.rewardFilters.measure = 'balances';
+			}
 			return saved;
 		})
 	);
@@ -237,6 +252,18 @@
 		if ((showRewards || showCashback) && !rewardData && !rewardsLoading && !rewardsError)
 			void loadRewards();
 	});
+	let dashboardPresets = $state<QuestionPreset[]>([]);
+	let presetsUnavailable = $state(false);
+	async function loadPresets() {
+		try {
+			const { data: questions } = await readDashboard<QuestionPreset[]>('/api/questions');
+			dashboardPresets = questions
+				.filter((preset) => preset.dashboard)
+				.sort((a, b) => a.dashboard!.order - b.dashboard!.order);
+		} catch {
+			presetsUnavailable = true;
+		}
+	}
 	let savedViews = $state(untrack(() => readSavedViews(storage)));
 	let viewName = $state('');
 	let viewError = $state('');
@@ -276,11 +303,6 @@
 	);
 	const viewState = $derived({
 		...controls,
-		measure:
-			controls.groupBy === 'category' || controls.groupBy === 'trip'
-				? ('activity' as const)
-				: ('balances' as const),
-		flows: ['spending', 'income'] as Controls['flows'],
 		dateStart: range.start,
 		dateEnd: range.end
 	});
@@ -330,6 +352,13 @@
 	);
 	const drillPath = $derived(view.drill.path);
 	function drill(name: string): void {
+		if (groupBy === 'balance_type' && !view.isFlow && Object.hasOwn(BALANCE_TYPE_LABELS, name)) {
+			controls = {
+				...selectDashboardGroup(controls, 'account'),
+				balanceGroup: name as BalanceType
+			};
+			return;
+		}
 		const category = categories.find((c) => c.name === name);
 		if (category) controls.categoryNode = category.id;
 	}
@@ -357,6 +386,7 @@
 		bank: 'By bank',
 		type: 'By type',
 		asset: 'By asset class',
+		balance_type: 'By balance type',
 		category: 'By category',
 		trip: 'By trip'
 	};
@@ -385,6 +415,7 @@
 		if (key === FRIEND_PAID) return 'Friend-paid';
 		if (key === REWARDS_PAID) return 'Points-paid';
 		if (key === BENEFITS_PAID) return 'Benefit-paid';
+		if (groupBy === 'balance_type') return BALANCE_TYPE_LABELS[key as BalanceType] ?? key;
 		if (groupBy === 'asset') return CLASS_LABELS[key as AssetClass] ?? key;
 		start = start < viewState.dateStart ? viewState.dateStart : start;
 		end = end > viewState.dateEnd ? viewState.dateEnd : end;
@@ -426,6 +457,14 @@
 		if (groupBy === 'trip') return IconMapPin;
 		if (key === FRIEND_PAID) return IconArrowsDownUp;
 		if (key === REWARDS_PAID) return IconGift;
+		if (groupBy === 'balance_type')
+			return key === 'retirement'
+				? IconLockDollar
+				: key === 'taxable'
+					? IconChartPie
+					: key === 'liabilities'
+						? IconArrowsDownUp
+						: IconCash;
 		if (groupBy === 'asset')
 			return key === 'cash' ? IconCash : key === 'deposits' ? IconLockDollar : IconChartPie;
 		if (groupBy !== 'category' && depositAsOf(key) !== undefined) return IconLockDollar;
@@ -490,6 +529,7 @@
 		writeControls(storage, viewState);
 	});
 	onMount(() => {
+		void loadPresets();
 		void loadMarkers().catch(() => {
 			markersError = 'Markers are unavailable. Financial data is still shown.';
 		});
@@ -711,6 +751,28 @@
 			<a href="/?online=1" data-sveltekit-reload class="underline">Reconnect</a>
 		</p>{/if}
 
+	{#if dashboardPresets.length}
+		<div class="flex flex-wrap items-center gap-2" role="group" aria-label="Dashboard presets">
+			{#each dashboardPresets as preset (preset.id)}
+				{@const Icon = preset.dashboard?.centsPerPoint
+					? IconGift
+					: preset.measure === 'balances'
+						? IconWallet
+						: IconCashBanknote}
+				<Button
+					variant="outline"
+					class="min-h-9"
+					title={preset.description || undefined}
+					onclick={() => (controls = applyQuestionPreset(preset, controls))}
+				>
+					<Icon size={16} />{preset.name}
+				</Button>
+			{/each}
+		</div>
+	{:else if presetsUnavailable}
+		<p class="text-sm text-muted-foreground" role="status">Dashboard presets are unavailable.</p>
+	{/if}
+
 	<div class="flex flex-wrap items-center gap-2" role="group" aria-label="Chart controls">
 		<Select.Root type="single" bind:value={controls.chartData}>
 			<Select.Trigger class="min-h-9" aria-label="Chart data">
@@ -810,9 +872,7 @@
 			<Select.Root
 				type="single"
 				value={groupBy}
-				onValueChange={(v) => {
-					controls.groupBy = v as GroupBy;
-				}}
+				onValueChange={(v) => (controls = selectDashboardGroup(controls, v as GroupBy))}
 			>
 				<Select.Trigger class="min-h-9" aria-label="Group by">
 					<IconStack2 size={16} class="text-muted-foreground" />
@@ -890,6 +950,7 @@
 			bucket={controls.bucket}
 			hideAmounts={controls.hideAmounts}
 			bind:filters={controls.rewardFilters}
+			logoFor={(id) => accounts.find((a) => a.id === id)?.logo}
 			{chartRange}
 		/>
 	{:else}
@@ -919,6 +980,14 @@
 									: 'No purchase-level cashback has been recorded. Statement earnings are in Rewards.'
 								: 'Diagonal stripes show recorded purchase cashback.'}
 			</p>
+		{/if}
+		{#if controls.balanceGroup && !view.isFlow}
+			<Button
+				variant="ghost"
+				onclick={() => (controls = selectDashboardGroup(controls, 'balance_type'))}
+			>
+				<IconArrowLeft size={16} />{BALANCE_TYPE_LABELS[controls.balanceGroup]} accounts
+			</Button>
 		{/if}
 		{#if groupBy === 'category' && drillPath.length}
 			<nav aria-label="Category breadcrumb" class="flex flex-wrap items-center gap-1 text-sm">
@@ -1035,13 +1104,17 @@
 				hideAmounts={controls.hideAmounts}
 				bucket={controls.bucket}
 				kind={controls.kind}
-				net={view.isFlow}
+				net={view.isFlow || groupBy === 'balance_type'}
+				mutedKeys={groupBy === 'balance_type' ? ['liabilities'] : []}
+				coveredRange={view.isFlow ? range : undefined}
 				{labelFor}
 				{iconFor}
 				{iconComponent}
 				legendKeys={view.keys}
 				slotFor={(key) => paletteKeys.indexOf(groupBy === 'category' ? ownerOf(key) : key)}
-				drillable={view.drill.drillable}
+				drillable={groupBy === 'balance_type' && !view.isFlow
+					? view.applicable
+					: view.drill.drillable}
 				onDrill={drill}
 				hidden={view.hidden}
 				applicable={view.applicable}

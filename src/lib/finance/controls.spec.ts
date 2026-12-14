@@ -376,6 +376,7 @@ describe('control persistence', () => {
 			bank: ['A, B & C'],
 			type: ['checking'],
 			asset: [],
+			balance_type: ['liabilities'],
 			category: ['Category 2'],
 			trip: []
 		};
