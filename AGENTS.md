@@ -98,7 +98,7 @@ protects the site and every API route.
   Owned shares inherit the original purchase rate. The overlay leaves flow
   totals intact and respects chart filters and amount concealment.
 - `/api/questions` reads owner-curated Soma `networth_presets` rows. Presets with
-  `metric: dashboard` are shown as ordered buttons. They retain the current date
+  `metric: dashboard` appear in order at the top of the Saved views menu. They retain the current date
   range and leave chart controls editable. Reward balance settings include the
   estimate in cents per point. The existing browser Saved views store remains
   independent of these shared presets.

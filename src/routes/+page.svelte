@@ -751,28 +751,6 @@
 			<a href="/?online=1" data-sveltekit-reload class="underline">Reconnect</a>
 		</p>{/if}
 
-	{#if dashboardPresets.length}
-		<div class="flex flex-wrap items-center gap-2" role="group" aria-label="Dashboard presets">
-			{#each dashboardPresets as preset (preset.id)}
-				{@const Icon = preset.dashboard?.centsPerPoint
-					? IconGift
-					: preset.measure === 'balances'
-						? IconWallet
-						: IconCashBanknote}
-				<Button
-					variant="outline"
-					class="min-h-9"
-					title={preset.description || undefined}
-					onclick={() => (controls = applyQuestionPreset(preset, controls))}
-				>
-					<Icon size={16} />{preset.name}
-				</Button>
-			{/each}
-		</div>
-	{:else if presetsUnavailable}
-		<p class="text-sm text-muted-foreground" role="status">Dashboard presets are unavailable.</p>
-	{/if}
-
 	<div class="flex flex-wrap items-center gap-2" role="group" aria-label="Chart controls">
 		<Select.Root type="single" bind:value={controls.chartData}>
 			<Select.Trigger class="min-h-9" aria-label="Chart data">
@@ -831,6 +809,33 @@
 				{/snippet}
 			</Popover.Trigger>
 			<Popover.Content align="start" class="w-80 max-w-[calc(100vw-2rem)] space-y-3">
+				{#if dashboardPresets.length}
+					<div class="space-y-1 border-b pb-2" role="group" aria-label="Dashboard presets">
+						<p class="px-3 text-xs font-medium text-muted-foreground">Presets</p>
+						{#each dashboardPresets as preset (preset.id)}
+							{@const Icon = preset.dashboard?.centsPerPoint
+								? IconGift
+								: preset.measure === 'balances'
+									? IconWallet
+									: IconCashBanknote}
+							<Button
+								variant="ghost"
+								class="w-full justify-start"
+								title={preset.description || undefined}
+								onclick={() => {
+									controls = applyQuestionPreset(preset, controls);
+									savedViewsOpen = false;
+								}}
+							>
+								<Icon size={16} />{preset.name}
+							</Button>
+						{/each}
+					</div>
+				{:else if presetsUnavailable}
+					<p class="text-sm text-muted-foreground" role="status">
+						Dashboard presets are unavailable.
+					</p>
+				{/if}
 				{#if savedViews.length}
 					<ul class="max-h-48 space-y-1 overflow-y-auto" aria-label="Saved views">
 						{#each savedViews as saved (saved.name)}

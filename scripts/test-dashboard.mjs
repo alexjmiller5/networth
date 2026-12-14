@@ -555,18 +555,43 @@ try {
 	assert.doesNotMatch(await evaluate('document.body.innerText'), /Showing saved rewards data from/);
 
 	const presetButtons = '[aria-label="Dashboard presets"]';
-	await click(`${presetButtons} button:nth-child(1)`);
+	const savedViewsTrigger = 'button[data-popover-trigger]:not([aria-label])';
+	assert.equal(
+		await evaluate(`!!document.querySelector(${JSON.stringify(presetButtons)})`),
+		false,
+		'Preset controls stay inside the closed Saved views menu'
+	);
+	async function applyPreset(index) {
+		await click(savedViewsTrigger);
+		await until(
+			`document.querySelector(${JSON.stringify(presetButtons)})?.closest('[data-popover-content]')`
+		);
+		assert.deepEqual(
+			await evaluate(
+				`[...document.querySelectorAll(${JSON.stringify(presetButtons + ' button')})].map(b=>b.textContent.trim())`
+			),
+			['Balances', 'Spending', 'Rewards']
+		);
+		assert.ok(
+			await evaluate(
+				`document.querySelector('[aria-label="Saved views"]')?.textContent.includes('Closed weekly')`
+			)
+		);
+		await click(`${presetButtons} button:nth-of-type(${index})`);
+		await until(`!document.querySelector(${JSON.stringify(presetButtons)})`);
+	}
+	await applyPreset(1);
 	await until(
 		`document.querySelector('[aria-label="Group by"]').textContent.includes('By balance type')`
 	);
-	await click(`${presetButtons} button:nth-child(2)`);
+	await applyPreset(2);
 	await until(`document.querySelector('[aria-label="Bucket"]').textContent.includes('Monthly')`);
 	await selectOption('Bucket', 'year');
 	await selectOption('Group by', 'account');
 	await until(
 		`document.body.innerText.includes('Spending') && !document.body.innerText.includes('Net flow')`
 	);
-	await click(`${presetButtons} button:nth-child(3)`);
+	await applyPreset(3);
 	await until(`document.querySelector('[aria-label="Available reward balances"] canvas')`);
 	assert.equal(await evaluate('document.querySelectorAll("canvas").length'), 1);
 	assert.ok(
