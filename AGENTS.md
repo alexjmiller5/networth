@@ -305,6 +305,9 @@ protects the site and every API route.
   scripts/cf-access.py --name <site> --domain <site>.example.com --email you@example.com
   ```
 
+  Keep the browser defaults (Cloudflare account and email one-time PIN,
+  730h, automatic redirect off). Use `--pwa` for the separate asset bypass.
+  Run `uv run --with httpx python scripts/test_cf_access.py` to check provisioning.
   Repeat `--email` per person, `--domain` per hostname (add
   `'*-<site>.<subdomain>.workers.dev'` to cover Workers preview URLs too).
   `--dry-run` prints the plan without touching anything. Re-running
