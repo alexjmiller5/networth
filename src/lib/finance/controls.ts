@@ -462,8 +462,40 @@ export function buildView(
 					}))
 					.sort((a, b) => a.label.localeCompare(b.label) || a.id.localeCompare(b.id))
 			: [];
+	const merchantNames = new Map<string, string>();
+	// A merchant is a second dimension. Offer it at every populated level, including leaves.
+	if (groupBy === 'category') {
+		const parents = new Set<string>();
+		for (const t of flowPieces(ledger)) {
+			const c = tree.byName.get(t.category ?? '');
+			if (t.merchant && t.merchantId && c && kinds.has(c.kind) && !excludedCategoryIds.has(c.id)) {
+				merchantNames.set('merchant:' + t.merchantId, t.merchant);
+				for (const parent of lineage(tree, c.id)) parents.add(parent.id);
+			}
+		}
+		if (parents.size) {
+			categoryScopes.push({ id: 'merchant:', label: 'All merchants' });
+			for (const id of parents) {
+				const label = lineage(tree, id)
+					.map((c) => c.name)
+					.join(' › ');
+				categoryScopes.push({ id: 'merchant:' + id, label: label + ' › Merchants' });
+			}
+			categoryScopes.sort((a, b) => a.label.localeCompare(b.label));
+		}
+	}
 	const node = categoryScopes.some(({ id }) => id === state.categoryNode) ? state.categoryNode : '';
-	const path = node ? lineage(tree, node) : [];
+	const merchantMode = node.startsWith('merchant:');
+	const scope = merchantMode ? node.slice('merchant:'.length) : node;
+	const path = scope ? lineage(tree, scope) : [];
+	if (merchantMode)
+		path.push({
+			id: node,
+			name: scope ? 'Merchants' : 'All merchants',
+			kind: 'spending',
+			sort: 0,
+			icon: 'tabler:building-store'
+		});
 	const tripOf = (txn: Txn) => {
 		const category = tree.byName.get(txn.category ?? '');
 		const root = category ? lineage(tree, category.id)[0]?.name : undefined;
@@ -475,6 +507,11 @@ export function buildView(
 	};
 	const keyOf = (t: Txn) => {
 		if (groupBy === 'trip') return tripOf(t).key;
+		if (merchantMode) {
+			const c = tree.byName.get(t.category ?? '');
+			if (!c || (scope && !lineage(tree, c.id).some((a) => a.id === scope))) return undefined;
+			return 'merchant:' + (t.merchantId ?? '');
+		}
 		if (groupBy === 'category') return t.category && drillKey(tree, node, t.category);
 		if (t.standalone)
 			return t.benefitPaid ? BENEFITS_PAID : t.fundedBy ? REWARDS_PAID : FRIEND_PAID;
@@ -523,18 +560,20 @@ export function buildView(
 					...(!tripData || tripData.unavailable ? [UNAVAILABLE_TRIP] : [])
 				]
 			: groupBy === 'category'
-				? levelKeys(
-						tree,
-						node,
-						new Set(flowPieces(txns).flatMap((t) => (t.category ? [t.category] : [])))
-					).filter((k) => {
-						// A parent's own key holds only its own rows, so only its own kind counts.
-						const c = tree.byName.get(ownerOf(k))!;
-						return (
-							!excludedCategoryIds.has(c.id) &&
-							(k === c.name ? carries(tree, c.id, kinds) : kinds.has(c.kind))
-						);
-					})
+				? merchantMode
+					? []
+					: levelKeys(
+							tree,
+							node,
+							new Set(flowPieces(txns).flatMap((t) => (t.category ? [t.category] : [])))
+						).filter((k) => {
+							// A parent's own key holds only its own rows, so only its own kind counts.
+							const c = tree.byName.get(ownerOf(k))!;
+							return (
+								!excludedCategoryIds.has(c.id) &&
+								(k === c.name ? carries(tree, c.id, kinds) : kinds.has(c.kind))
+							);
+						})
 				: [
 						...new Set(
 							[...accounts]
@@ -728,6 +767,7 @@ export function buildView(
 	return {
 		cashback,
 		categoryExclusionUnavailable,
+		merchantNames,
 		categoryScopes,
 		excludedCategory,
 		tripReviews,

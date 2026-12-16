@@ -3,6 +3,9 @@ import type { Txn } from './types';
 export const TRANSACTION_FIELDS = {
 	name: 'Description',
 	payee: 'Payee',
+	merchant: 'Merchant',
+	platform: 'Ordering platform',
+	fulfillment: 'Fulfillment',
 	memo: 'Memo',
 	bank_category: 'Bank category',
 	origin: 'Share origin',

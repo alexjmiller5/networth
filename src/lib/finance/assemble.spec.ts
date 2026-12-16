@@ -1207,3 +1207,24 @@ it('keeps share-specific expense context and standalone context without inventin
 	});
 	expect(row.shares![0]).not.toHaveProperty('reviewed_at');
 });
+
+it('resolves merchants separately from platforms and preserves raw descriptions and split overrides', () => {
+	const t = structuredClone(tables);
+	t.finance_merchants = [
+		{ id: 'm', name: 'Store' },
+		{ id: 'p', name: 'Courier' },
+		{ id: 'gone', name: 'Deleted', deleted_at: '2026-01-01' }
+	];
+	Object.assign(t.overlay[0], { merchant_id: 'm', platform_id: 'p', fulfillment: 'Pickup' });
+	Object.assign(t.overlay[2], { merchant_id: 'p' });
+	Object.assign(t.shares[0], { merchant_id: 'm' });
+	Object.assign(t.overlay[3], { merchant_id: 'gone' });
+	const { txns } = assemble(t);
+	expect(txns.find((r) => r.source_id === 't1')).toMatchObject({
+		merchant: 'Store',
+		platform: 'Courier',
+		fulfillment: 'Pickup'
+	});
+	expect(txns.find((r) => r.source_id === 't3')?.shares?.[0].merchant).toBe('Store');
+	expect(txns.find((r) => r.source_id === 't4')?.merchant).toBeUndefined();
+});

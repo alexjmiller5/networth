@@ -490,6 +490,8 @@
 		security_deposit: 'Security deposits'
 	};
 	function labelFor(key: string, start = viewState.dateStart, end = viewState.dateEnd): string {
+		if (groupBy === 'category' && key.startsWith('merchant:'))
+			return view.merchantNames.get(key) || 'Unassigned merchant';
 		if (groupBy === 'trip') return tripLabel(key, tripData);
 		if (key === FRIEND_PAID) return 'Friend-paid';
 		if (key === REWARDS_PAID) return 'Points-paid';
@@ -1232,7 +1234,10 @@
 				{iconFor}
 				{iconComponent}
 				legendKeys={view.keys}
-				slotFor={(key) => paletteKeys.indexOf(groupBy === 'category' ? ownerOf(key) : key)}
+				slotFor={(key) =>
+					groupBy === 'category' && key.startsWith('merchant:')
+						? view.keys.indexOf(key)
+						: paletteKeys.indexOf(groupBy === 'category' ? ownerOf(key) : key)}
 				hidden={view.hidden}
 				applicable={view.applicable}
 				onToggle={toggleSeries}

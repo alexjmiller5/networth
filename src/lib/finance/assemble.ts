@@ -21,6 +21,7 @@ export interface HubRow {
 export interface EstateTables {
 	accounts: HubRow[];
 	overlay: HubRow[];
+	finance_merchants?: HubRow[];
 	shares: HubRow[];
 	categories: HubRow[];
 	scrape_runs: HubRow[];
@@ -175,6 +176,18 @@ export function assemble(t: EstateTables): Estate {
 		if (!c) throw new Error('Unknown finance category');
 		return c.kind;
 	};
+	const sellers = new Map(
+		(t.finance_merchants ?? []).filter(live).map((r) => [id(r.id), str(r.name)])
+	);
+	function merchantDetails(r?: HubRow) {
+		const merchant = sellers.get(str(r?.merchant_id ?? ''));
+		const platform = sellers.get(str(r?.platform_id ?? ''));
+		return {
+			...(merchant ? { merchant, merchantId: id(r?.merchant_id) } : {}),
+			...(platform ? { platform } : {}),
+			...(r?.fulfillment ? { fulfillment: str(r.fulfillment) } : {})
+		};
+	}
 	const overlay = new Map<string, HubRow>();
 	for (const o of t.overlay.filter(live)) overlay.set(`${str(o.source)}:${str(o.source_id)}`, o);
 
@@ -185,6 +198,7 @@ export function assemble(t: EstateTables): Estate {
 		if ((s.source == null) !== (s.source_id == null))
 			throw new Error('Incomplete finance share parent');
 		const share: TxnShare = {
+			...merchantDetails(s),
 			...(s.id == null ? {} : { share_id: id(s.id) }),
 			date: date(s.date),
 			amount: num(s.amount),
@@ -281,6 +295,7 @@ export function assemble(t: EstateTables): Estate {
 				}
 			}
 			const txn: Txn = {
+				...merchantDetails(o),
 				source,
 				source_id: str(r.id),
 				account_id: a?.id ?? null,

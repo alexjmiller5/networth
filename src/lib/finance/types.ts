@@ -60,7 +60,13 @@ export interface AccountCoverage {
 }
 
 /** One person's piece of a shared charge (the estate's `shares` table). */
-export interface TxnShare {
+interface MerchantDetails {
+	merchant?: string;
+	merchantId?: string;
+	platform?: string;
+	fulfillment?: string;
+}
+export interface TxnShare extends MerchantDetails {
 	share_id?: string;
 	note?: string;
 	group?: string;
@@ -74,7 +80,7 @@ export interface TxnShare {
 	principal?: number;
 }
 
-export interface Txn {
+export interface Txn extends MerchantDetails {
 	share_id?: string | null;
 	origin?: string;
 	counterparty?: string;

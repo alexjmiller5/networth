@@ -12,6 +12,7 @@ import { valueEstate } from '$lib/server/prices';
 const TABLES = [
 	'accounts',
 	'overlay',
+	'finance_merchants',
 	'shares',
 	'points_balances',
 	'categories',
@@ -58,6 +59,7 @@ export async function GET({ platform, fetch }: Parameters<RequestHandler>[0]) {
 		const estate = assemble({
 			accounts: rows.accounts,
 			overlay: rows.overlay,
+			finance_merchants: rows.finance_merchants,
 			shares: rows.shares,
 			points: rows.points_balances,
 			categories: rows.categories,

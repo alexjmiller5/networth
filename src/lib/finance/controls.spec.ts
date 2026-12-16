@@ -803,6 +803,36 @@ describe('category drill-down', () => {
 	const value = (v: ReturnType<typeof view>, key: string) =>
 		v.summary.find((r) => r.key === key)?.value;
 
+	it('drills across and within categories by merchant with split shares, refunds and unknown sellers', () => {
+		const result = (categoryNode: string) =>
+			buildView(
+				[
+					{ ...row(min, -35, 'Airfare'), merchant: 'One', merchantId: 'm1' },
+					{ ...row(min, 5, 'Airfare'), merchant: 'One', merchantId: 'm1' },
+					{ ...row(min, -10, 'Dining'), merchant: 'One', merchantId: 'm1' },
+					{
+						...row(min, -40, 'Travel'),
+						merchant: 'Two',
+						merchantId: 'm2',
+						shares: [{ amount: -7, category: 'Accommodation', categoryKind: 'spending' }]
+					},
+					row(min, -4, 'Travel')
+				],
+				accounts,
+				tree,
+				state({ groupBy: 'category', activePreset: '', dateStart: min, dateEnd: max, categoryNode })
+			);
+		expect(result('merchant:').merchantNames.get('merchant:m1')).toBe('One');
+		expect(result('merchant:').total).toBe(-51);
+		expect(value(result('merchant:'), 'merchant:m1')).toBe(-40);
+		expect(result('merchant:travel').total).toBe(-41);
+		expect(value(result('merchant:travel'), 'merchant:m2')).toBe(-7);
+		expect(value(result('merchant:travel'), 'merchant:')).toBe(-4);
+		expect(result('merchant:airfare').total).toBe(-30);
+		expect(result('merchant:travel').drill.path.at(-1)?.id).toBe('merchant:travel');
+		expect(result('merchant:missing').drill.path).toEqual([]);
+	});
+
 	it('rolls every child into its top-level parent', () => {
 		const top = view('');
 		expect(top.keys).toEqual(['Travel', 'Dining', 'Jobs']);

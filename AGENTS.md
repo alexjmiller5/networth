@@ -216,6 +216,12 @@ protects the site and every API route.
   carry are listed: never transfer kinds, no income kinds under Spending, no
   spending kinds under Income, unknown kinds always. An open category whose
   subtree cannot carry the measure falls back to the top level.
+- Category breakdown also offers All merchants and merchant breakdowns
+  within populated category paths. Persist `merchant:` plus the scope's
+  category ID. Group owned pieces by stable `finance_merchants` IDs, keeping
+  unmatched pieces in Unassigned merchant. A share can override its parent's
+  seller, order platform or fulfillment. Never infer these from raw text in
+  the dashboard. The transaction filter exposes each separately.
 - Unit tests live beside the code. Endpoint tests cover credential isolation
   and malformed upstream data against `fake-hub.ts` (an in-memory hub speaking
   the cursor and pull routes); financial tests cover shares, refunds, and

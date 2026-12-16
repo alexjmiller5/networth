@@ -66,7 +66,11 @@ export const COLUMNS: Record<string, string[]> = {
 		'logo',
 		'deleted_at'
 	],
+	finance_merchants: ['id', 'name', 'deleted_at'],
 	overlay: [
+		'merchant_id',
+		'platform_id',
+		'fulfillment',
 		'id',
 		'source',
 		'source_id',
@@ -79,6 +83,9 @@ export const COLUMNS: Record<string, string[]> = {
 		'deleted_at'
 	],
 	shares: [
+		'merchant_id',
+		'platform_id',
+		'fulfillment',
 		'id',
 		'source',
 		'source_id',
