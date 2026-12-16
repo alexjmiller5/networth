@@ -97,15 +97,14 @@ protects the site and every API route.
   purchase. Never allocate statement totals or unvalued points to purchases.
   Owned shares inherit the original purchase rate. The overlay leaves flow
   totals intact and respects chart filters and amount concealment.
-- `/api/questions` reads owner-curated Soma `networth_presets` rows. Presets with
-  `metric: dashboard` for money appear first in Saved views, the leftmost
-  filter. Shared views apply their saved measure, grouping and bucket through
-  the same control restoration as browser-saved views. The controls own
-  balance-type and category breakdowns, and chart points show tooltips.
-  Markers can be hidden independently of editing them.
-- Saved views preserve the current chart controls in browser storage under a
-  user-supplied name. Reapplying a view validates its fields and recomputes
-  relative dates. Device-wide amount concealment stays independent of views.
+- Saved views use `/api/views` and Soma `networth_presets`. Money dashboard
+  presets apply measure, grouping and bucket until edited. Named snapshots
+  (`metric: view`) store validated chart controls under `options.controls`.
+  Relative ranges follow the latest data. Revisions protect edits and deletes.
+  The editor uses its own `SOMA_VIEW_HUB_TOKEN` scoped to this table. Enroll
+  with the `networth-view-editor-v1` profile, approve the exact grants, and
+  pipe the claim into the project ENV field. No browser token or view cache.
+  Import browser saves on connection and clear only after readback.
 - The header's Last updated date comes from the newest explicit account
   checkpoint. Its account list includes accounts with unknown review dates
   and does not use market price dates as review dates.
@@ -204,8 +203,7 @@ protects the site and every API route.
   handle; the selected dates are outline chips with a calendar icon, and clicking one opens a shadcn Calendar in a Popover,
   limited to the dates that handle may take (no separate From/To inputs). Calendar math is UTC (`addDays`). Default to 90D only when no valid
   preference exists.
-- Store control preferences in localStorage only, matching Task Burndown
-  and Screentime. Do not write filters into the URL or restore them from it.
+- Keep only amount concealment in localStorage for chart controls. Do not write filters into the URL or restore them from it.
 - Use the soma catalog for category names, kinds, icons and parents. Do not
   encode the owner's taxonomy or transaction data in this repository.
 - Category grouping follows the catalog tree (`categories.parent_id`, one
@@ -224,7 +222,7 @@ protects the site and every API route.
   balance reconciliation. Run `uv run --with httpx python scripts/test_provision.py`
   for credential provisioning and deployment transport checks.
 - `scripts/sync-secrets.sh --deploy` passes code and the runtime secrets
-  (`SOMA_HUB_TOKEN`, `SOMA_MARKER_HUB_TOKEN`, `TIINGO_API_KEY`) in one Wrangler deploy, with secret data on
+  (`SOMA_HUB_TOKEN`, `SOMA_MARKER_HUB_TOKEN`, `SOMA_VIEW_HUB_TOKEN`, `TIINGO_API_KEY`) in one Wrangler deploy, with secret data on
   stdin only. CI runs this after
   tests, static checks, formatting checks, and the production build.
 

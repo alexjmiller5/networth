@@ -9,7 +9,8 @@
 		UNAVAILABLE_TRIP,
 		type TripData
 	} from '$lib/finance/trips';
-	import IconX from '@tabler/icons-svelte/icons/x';
+	import IconPencil from '@tabler/icons-svelte/icons/pencil';
+	import IconTrash from '@tabler/icons-svelte/icons/trash';
 	import IconFlag from '@tabler/icons-svelte/icons/flag';
 	import MarkersDialog from '$lib/components/MarkersDialog.svelte';
 	import TransactionFilter from '$lib/components/TransactionFilter.svelte';
@@ -17,7 +18,7 @@
 	import { formatMoney, formatCoverage, valuationLabel } from '$lib/finance/display';
 	import IconEye from '@tabler/icons-svelte/icons/eye';
 	import IconEyeOff from '@tabler/icons-svelte/icons/eye-off';
-	import { type QuestionPreset } from '$lib/finance/question-presets';
+
 	import { readDashboard } from '$lib/offline';
 	import Seo from '$lib/components/seo.svelte';
 	import BalanceChart from '$lib/components/BalanceChart.svelte';
@@ -81,7 +82,7 @@
 		selectDashboardGroup,
 		toggleHidden,
 		totalLabels,
-		writeControls,
+		STORAGE_KEY,
 		type Controls
 	} from '$lib/finance/controls';
 	import {
@@ -92,7 +93,12 @@
 	} from '$lib/finance/series';
 	import type { Account, AssetClass, GroupBy, AccountCoverage } from '$lib/finance/types';
 	import type { Estate } from '$lib/finance/assemble';
-	import { readSavedViews, writeSavedViews, type SavedView } from '$lib/finance/saved-views';
+	import {
+		readSavedViews,
+		clearImportedViews,
+		importId,
+		type SharedView
+	} from '$lib/finance/saved-views';
 	type RewardData = Rewards & {
 		typedUnavailable: boolean;
 		purchaseCashback?: PurchaseCashback[] | null;
@@ -288,52 +294,96 @@
 		if ((showRewards || showCashback) && !rewardData && !rewardsLoading && !rewardsError)
 			void loadRewards();
 	});
-	let dashboardPresets = $state<QuestionPreset[]>([]);
-	let presetsUnavailable = $state(false);
-	async function loadPresets() {
-		try {
-			const { data: questions } = await readDashboard<QuestionPreset[]>('/api/questions');
-			dashboardPresets = questions
-				.filter((preset) => preset.dashboard && preset.dashboard.centsPerPoint === undefined)
-				.sort((a, b) => a.dashboard!.order - b.dashboard!.order);
-		} catch {
-			presetsUnavailable = true;
-		}
-	}
-	let savedViews = $state(untrack(() => readSavedViews(storage)));
+	let savedViews = $state<SharedView[]>([]);
+	let editing = $state<SharedView | null>(null);
+	let removing = $state<SharedView | null>(null);
 	let viewName = $state('');
 	let viewError = $state('');
 	let savedViewsOpen = $state(false);
-	function saveView(event: SubmitEvent) {
-		event.preventDefault();
-		const name = viewName.trim();
-		if (!name) return;
-		const exists = savedViews.some((view) => view.name.toLowerCase() === name.toLowerCase());
-		if (exists) {
-			viewError = 'A view already has that name.';
-			return;
-		}
-		const { hideAmounts: _privacy, ...filters } = $state.snapshot(viewState);
-		storeViews([...savedViews, { name, filters }]);
+	let busy = $state(false);
+	let loaded = $state(false);
+	async function requestViews(method = 'GET', body?: unknown) {
+		const res = await fetch('/api/views', {
+			method,
+			cache: 'no-store',
+			redirect: 'error',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(body)
+		});
+		const result = await res.json();
+		if (!res.ok)
+			throw new Error((result as { message?: string })?.message || 'Could not save views.');
+		if (method === 'GET' && !Array.isArray(result)) throw new Error('Invalid saved views.');
+		return result as SharedView[];
 	}
-	function storeViews(next: SavedView[]) {
-		if (!writeSavedViews(storage, next)) {
-			viewError = 'This browser could not save your views.';
-			return;
-		}
-		savedViews = next;
+	async function refreshViews() {
+		if (busy) return;
+		busy = true;
 		viewError = '';
-		viewName = '';
+		try {
+			savedViews = await requestViews();
+			loaded = true;
+			const legacy = readSavedViews(storage);
+			for (const item of legacy) {
+				const id = await importId(item);
+				if (savedViews.some((v) => v.id === id)) continue;
+				let name = item.name;
+				for (let i = 1; savedViews.some((v) => v.name.toLowerCase() === name.toLowerCase()); i++)
+					name = item.name.slice(0, 60) + ' (import ' + i + ')';
+				await requestViews('POST', { ...item, name, id });
+				savedViews = await requestViews();
+				if (!savedViews.some((v) => v.id === id)) throw new Error('Import could not be verified.');
+			}
+			if (legacy.length) clearImportedViews(storage);
+		} catch {
+			viewError = 'Could not sync saved views. Reopen to retry.';
+		} finally {
+			busy = false;
+		}
 	}
-	function applyView(saved: { filters: Partial<SavedView['filters']> }, useCurrent = false) {
+	function cancelEdit() {
+		editing = null;
+		removing = null;
+		viewName = '';
+		viewError = '';
+	}
+	async function saveView(event: SubmitEvent) {
+		event.preventDefault();
+		if (busy) return;
+		const target = removing ?? editing;
+		const { hideAmounts: _, ...filters } = $state.snapshot(viewState);
+		busy = true;
+		try {
+			await requestViews(removing ? 'DELETE' : editing ? 'PUT' : 'POST', {
+				id: target?.id ?? crypto.randomUUID(),
+				revision: target?.revision,
+				name: viewName.trim(),
+				filters
+			});
+			cancelEdit();
+			loaded = false;
+			savedViews = await requestViews();
+			loaded = true;
+		} catch (error) {
+			viewError = error instanceof Error ? error.message : 'Could not sync views.';
+		} finally {
+			busy = false;
+		}
+	}
+	function applyView(saved: SharedView, edit = false) {
+		cancelEdit();
 		const filters = {
-			...(useCurrent ? viewState : {}),
+			...(saved.partial ? viewState : {}),
 			...saved.filters,
 			hideAmounts: controls.hideAmounts
 		};
 		controls = dashboardControls(
 			readControls({ getItem: () => JSON.stringify(filters) }, minDate, maxDate)
 		);
+		if (edit) {
+			editing = saved;
+			viewName = saved.name;
+		}
 		savedViewsOpen = false;
 	}
 	const range = $derived(
@@ -561,10 +611,19 @@
 		}
 	}
 	$effect(() => {
-		writeControls(storage, viewState);
+		try {
+			storage?.setItem(STORAGE_KEY, JSON.stringify({ hideAmounts: controls.hideAmounts }));
+		} catch {
+			/* Device privacy storage may be disabled. */
+		}
 	});
 	onMount(() => {
-		void loadPresets();
+		void refreshViews();
+		if (typeof caches !== 'undefined')
+			void caches
+				.open('dashboard-data-v1')
+				.then((cache) => cache.delete('/api/questions'))
+				.catch(() => {});
 		void loadMarkers().catch(() => {
 			markersError = 'Markers are unavailable. Financial data is still shown.';
 		});
@@ -786,83 +845,89 @@
 	</header>
 
 	<div class="flex flex-wrap items-center gap-2" role="group" aria-label="Chart controls">
-		<Popover.Root bind:open={savedViewsOpen}>
+		<Popover.Root
+			open={savedViewsOpen}
+			onOpenChange={(open) => {
+				savedViewsOpen = open;
+				if (open) {
+					removing = null;
+					void refreshViews();
+				}
+			}}
+		>
 			<Popover.Trigger>
 				{#snippet child({ props })}
 					<Button {...props} variant="outline" class="min-h-9"
-						><IconLayoutGrid size={16} class="text-muted-foreground" />Saved views<IconChevronDown
-							size={16}
-							class="text-muted-foreground"
-						/></Button
+						><IconLayoutGrid size={16} class="text-muted-foreground" />{editing
+							? 'Save changes'
+							: 'Saved views'}<IconChevronDown size={16} class="text-muted-foreground" /></Button
 					>
 				{/snippet}
 			</Popover.Trigger>
 			<Popover.Content align="start" class="w-80 max-w-[calc(100vw-2rem)] space-y-3">
-				{#if dashboardPresets.length}
-					<div class="space-y-1 border-b pb-2" role="group" aria-label="Dashboard presets">
-						<p class="px-3 text-xs font-medium text-muted-foreground">Presets</p>
-						{#each dashboardPresets as preset (preset.id)}
-							{@const Icon = preset.measure === 'balances' ? IconWallet : IconCashBanknote}
-							<Button
-								variant="ghost"
-								class="w-full justify-start"
-								title={preset.description || undefined}
-								onclick={() =>
-									applyView(
-										{
-											filters: {
-												chartData: 'money',
-												...setMeasure(preset, preset.measure),
-												groupBy: preset.groupBy,
-												bucket: preset.bucket
-											}
-										},
-										true
-									)}
-							>
-								<Icon size={16} />{preset.name}
-							</Button>
-						{/each}
-					</div>
-				{:else if presetsUnavailable}
-					<p class="text-sm text-muted-foreground" role="status">
-						Dashboard presets are unavailable.
-					</p>
-				{/if}
 				{#if savedViews.length}
 					<ul class="max-h-48 space-y-1 overflow-y-auto" aria-label="Saved views">
-						{#each savedViews as saved (saved.name)}
+						{#each savedViews as saved (saved.id)}
 							<li class="flex items-center gap-1">
 								<Button
 									variant="ghost"
 									class="min-w-0 flex-1 justify-start"
+									disabled={busy}
 									onclick={() => applyView(saved)}
 									><span class="truncate">{saved.name}</span></Button
 								>
 								<Button
 									variant="ghost"
 									size="icon"
-									aria-label={`Delete view ${saved.name}`}
-									onclick={() =>
-										storeViews(savedViews.filter((entry) => entry.name !== saved.name))}
-									><IconX size={16} /></Button
+									aria-label={'Edit view ' + saved.name}
+									disabled={busy}
+									onclick={() => applyView(saved, true)}><IconPencil size={16} /></Button
+								>
+								<Button
+									variant="ghost"
+									size="icon"
+									aria-label={'Delete view ' + saved.name}
+									disabled={busy}
+									onclick={() => {
+										cancelEdit();
+										removing = saved;
+									}}><IconTrash size={16} /></Button
 								>
 							</li>
 						{/each}
 					</ul>
 				{/if}
-				<form onsubmit={saveView} class="flex gap-2">
-					<Input
-						bind:value={viewName}
-						maxlength={60}
-						aria-label="View name"
-						placeholder="Name current view"
-						required
-						oninput={() => (viewError = '')}
-					/>
-					<Button type="submit" disabled={!viewName.trim()}>Save</Button>
+				<form onsubmit={saveView} class="space-y-2">
+					{#if removing}
+						<p class="text-sm break-words">Delete {removing.name} on all devices?</p>
+					{:else}
+						{#if editing}<p class="text-sm break-words">
+								Update {editing.name} with the current chart settings.
+							</p>{/if}
+						<Input
+							bind:value={viewName}
+							maxlength={80}
+							aria-label="View name"
+							placeholder="Name current view"
+							required
+						/>
+					{/if}
+					<div class="flex gap-2">
+						<Button
+							type="submit"
+							variant={removing ? 'destructive' : 'default'}
+							disabled={busy || !loaded || (!removing && !viewName.trim())}
+							>{removing ? 'Delete' : editing ? 'Save changes' : 'Save'}</Button
+						>
+						{#if editing || removing}<Button
+								variant="outline"
+								type="button"
+								disabled={busy}
+								onclick={cancelEdit}>Cancel</Button
+							>{/if}
+					</div>
 				</form>
-				{#if viewError}<p class="text-xs text-destructive" role="alert">{viewError}</p>{/if}
+				{#if viewError}<p role="alert" class="text-xs text-destructive">{viewError}</p>{/if}
 			</Popover.Content>
 		</Popover.Root>
 		<Select.Root type="single" bind:value={controls.chartData}>

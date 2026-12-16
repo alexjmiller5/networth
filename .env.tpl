@@ -11,6 +11,7 @@
 # creds live in deploy.yml.
 SOMA_HUB_TOKEN=op://Networth/Networth ENV/SOMA_HUB_TOKEN
 SOMA_MARKER_HUB_TOKEN=op://Networth/Networth ENV/SOMA_MARKER_HUB_TOKEN
+SOMA_VIEW_HUB_TOKEN=op://Networth/Networth ENV/SOMA_VIEW_HUB_TOKEN
 # Price cache provider key (Tiingo free tier, personal use), its own item in the
 # Networth vault. Read by the daily price refresh only; never sent to the browser.
 TIINGO_API_KEY=op://Networth/Networth Tiingo API Key/credential

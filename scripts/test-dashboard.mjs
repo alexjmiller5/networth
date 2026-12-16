@@ -306,7 +306,16 @@ try {
           ]
           });
         }
-        if (path === '/api/questions') return Response.json(${JSON.stringify(presets)});
+        if (path === '/api/views') {
+ const views=JSON.parse(sessionStorage.getItem('test-server-views')||'null')??${JSON.stringify(presets.slice(0, 2).map((p) => ({ id: p.id, name: p.name, partial: true, filters: { chartData: 'money', measure: p.measure === 'balances' ? 'balances' : 'activity', flows: ['spending'], groupBy: p.groupBy, bucket: p.bucket } })))};
+ if(!options?.body)return Response.json(views);
+ const row=JSON.parse(options.body);
+ if(options.method==='POST')views.push(row);
+ if(options.method==='PUT')views[views.findIndex(v=>v.id===row.id)]=row;
+ if(options.method==='DELETE')views.splice(views.findIndex(v=>v.id===row.id),1);
+ sessionStorage.setItem('test-server-views',JSON.stringify(views));
+ return Response.json({id:row.id});
+ }
         if (path === '/api/markers') return Response.json({ markers: [
           {id:'marker-1', date:'2030-01-20', end:null, title:'Example event'},
           {id:'marker-2', date:'2030-01-20', end:'2030-01-22', title:'Overlapping event'}
@@ -444,12 +453,16 @@ try {
 	const previousPage = await evaluate('performance.timeOrigin');
 	await send('Page.reload');
 	await until(`performance.timeOrigin !== ${previousPage}`);
-	await until(`document.querySelector('[aria-label="Bucket"]')?.innerText.trim() === 'Monthly'`);
+	await until(`document.querySelector('[aria-label="Bucket"]')?.innerText.trim() === 'Daily'`);
 	await click('button[data-popover-trigger]:not([aria-label])');
 	await until(
 		`document.querySelector('[aria-label="Saved views"]')?.innerText.includes('Closed weekly')`
 	);
-	await click('[aria-label="Saved views"] li button:first-child');
+	assert.deepEqual(await evaluate("Object.keys(JSON.parse(localStorage.getItem('networth-ui')))"), [
+		'hideAmounts'
+	]);
+	assert.equal(await evaluate("localStorage.getItem('networth-saved-views')"), null);
+	await click('[aria-label="Saved views"] li:last-child button:first-child');
 	await until(
 		`document.querySelector('[aria-label="Accounts"]')?.innerText.trim() === 'Closed accounts'`
 	);
@@ -531,7 +544,7 @@ try {
 	await selectOption('Accounts', 'all');
 	await selectOption('Group by', 'category');
 	await until(
-		`JSON.parse(localStorage.getItem('networth-ui')).flows?.join(',') === 'spending,income'`
+		`document.querySelector('[aria-label="Money measure"]').textContent.includes('Net flow')`
 	);
 	await evaluate(
 		`[...document.querySelectorAll('button')].find(b => b.innerText.trim() === 'Show amounts').click()`
@@ -572,6 +585,9 @@ try {
 	assert.ok(await evaluate(`window.chartText.includes('Example cafe: 4%')`));
 
 	await evaluate("sessionStorage.setItem('test-no-purchase-cashback', 'yes')");
+	await evaluate(
+		"localStorage.setItem('networth-ui',JSON.stringify({showCashback:true,groupBy:'category',measure:'activity',activePreset:'ALL',bucket:'week'}))"
+	);
 	const cashbackPage = await evaluate('performance.timeOrigin');
 	await send('Page.reload');
 	await until(
@@ -582,6 +598,9 @@ try {
 	await choose('rewards');
 	await until(`document.querySelector(${JSON.stringify(rewardChart)})`);
 	await evaluate("sessionStorage.setItem('test-cache-rewards', 'yes')");
+	await evaluate(
+		"localStorage.setItem('networth-ui',JSON.stringify({chartData:'rewards',activePreset:'ALL',bucket:'week'}))"
+	);
 	const rewardPage = await evaluate('performance.timeOrigin');
 	await send('Page.reload');
 	await until(
@@ -589,7 +608,7 @@ try {
 	);
 	assert.doesNotMatch(await evaluate('document.body.innerText'), /Showing saved rewards data from/);
 
-	const presetButtons = '[aria-label="Dashboard presets"]';
+	const presetButtons = '[aria-label="Saved views"]';
 	const savedViewsTrigger = 'button[data-popover-trigger]:not([aria-label])';
 	assert.equal(
 		await evaluate(`!!document.querySelector(${JSON.stringify(presetButtons)})`),
@@ -603,16 +622,16 @@ try {
 		);
 		assert.deepEqual(
 			await evaluate(
-				`[...document.querySelectorAll(${JSON.stringify(presetButtons + ' button')})].map(b=>b.textContent.trim())`
+				`[...document.querySelectorAll(${JSON.stringify(presetButtons + ' li button:first-child')})].map(b=>b.textContent.trim())`
 			),
-			['Balances', 'Spending']
+			['Balances', 'Spending', 'Closed weekly']
 		);
 		assert.ok(
 			await evaluate(
 				`document.querySelector('[aria-label="Saved views"]')?.textContent.includes('Closed weekly')`
 			)
 		);
-		await click(`${presetButtons} button:nth-of-type(${index})`);
+		await click(`${presetButtons} li:nth-child(${index}) button:first-child`);
 		await until(`!document.querySelector(${JSON.stringify(presetButtons)})`);
 	}
 	await applyPreset(1);
@@ -648,14 +667,20 @@ try {
 	await applyPreset(2);
 	await until(`document.querySelector('[aria-label="Bucket"]').textContent.includes('Monthly')`);
 	await selectOption('Category breakdown', 'food');
-	await until(`JSON.parse(localStorage.getItem('networth-ui')).categoryNode === 'food'`);
+	await until(
+		`document.querySelector('[aria-label="Category breakdown"]').textContent.includes('Food')`
+	);
 	await selectOption('Category breakdown', '*');
 	await selectOption('Money measure', 'income');
-	await until(`JSON.parse(localStorage.getItem('networth-ui')).flows?.join(',') === 'income'`);
+	await until(
+		`document.querySelector('[aria-label="Money measure"]').textContent.includes('Income')`
+	);
 	await selectOption('Money measure', 'spending');
 	await selectOption('Bucket', 'year');
 	await selectOption('Group by', 'account');
-	await until(`JSON.parse(localStorage.getItem('networth-ui')).flows?.join(',') === 'spending'`);
+	await until(
+		`document.querySelector('[aria-label="Money measure"]').textContent.includes('Spending')`
+	);
 	assert.equal(
 		await evaluate(`!!document.querySelector(${JSON.stringify(summary)})`),
 		false,
@@ -755,6 +780,53 @@ try {
 	await evaluate(
 		"sessionStorage.removeItem('test-fail-finance'); sessionStorage.removeItem('test-delay-finance')"
 	);
+	// Import from an older browser, edit a shared preset, and confirm deletion.
+	await evaluate(
+		`localStorage.setItem('networth-saved-views', JSON.stringify([{name:'Imported',filters:{dateStart:'2030-01-01',dateEnd:'2030-02-01',bucket:'week'}}]))`
+	);
+	await click(savedViewsTrigger);
+	await until(
+		`!localStorage.getItem('networth-saved-views') && document.querySelector('[aria-label="Edit view Imported"]')`
+	);
+	await click('[aria-label="Edit view Balances"]');
+	await until(`!document.querySelector('[aria-label="View name"]')`);
+	await selectOption('Bucket', 'year');
+	await click(savedViewsTrigger);
+	await until(`document.querySelector('[aria-label="View name"]')?.value==='Balances'`);
+	await click('[aria-label="View name"]');
+	await send('Input.dispatchKeyEvent', {
+		type: 'keyDown',
+		key: 'End',
+		code: 'End',
+		windowsVirtualKeyCode: 35
+	});
+	await send('Input.insertText', { text: ' annual' });
+	await click('form:has([aria-label="View name"]) button[type="submit"]:enabled');
+	await until(`document.querySelector('[aria-label="Edit view Balances annual"]')`);
+	assert.equal(
+		await evaluate(`JSON.parse(sessionStorage.getItem('test-server-views'))[0].filters.bucket`),
+		'year'
+	);
+	await click('[aria-label="Delete view Imported"]');
+	await click('[data-popover-content] form button[type="submit"]');
+	await until(`!document.querySelector('[aria-label="Edit view Imported"]')`);
+	for (const width of [390, 1280]) {
+		await send('Emulation.setDeviceMetricsOverride', {
+			width,
+			height: 844,
+			deviceScaleFactor: 1,
+			mobile: false
+		});
+		for (const value of ['light', 'dark']) {
+			await send('Emulation.setEmulatedMedia', {
+				features: [{ name: 'prefers-color-scheme', value }]
+			});
+			await until(
+				`(()=>{const box=document.querySelector('[data-popover-content]')?.getBoundingClientRect();return innerWidth===${width} && box && box.x>=0 && box.right<=innerWidth && box.bottom<=innerHeight})()`
+			);
+		}
+	}
+	await send('Emulation.setEmulatedMedia', { features: [] });
 
 	console.log(
 		'PASS: chart modes, account review dates, saved views, marker lanes, cashback hatching and tooltip, and mobile layout'

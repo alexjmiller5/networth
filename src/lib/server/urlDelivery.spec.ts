@@ -26,6 +26,7 @@ it('delivers the configured public URL as a variable and keeps runtime credentia
 				SOMA_HUB_URL: 'https://hub.test',
 				SOMA_HUB_TOKEN: 'test-token',
 				SOMA_MARKER_HUB_TOKEN: 'test-marker-token',
+				SOMA_VIEW_HUB_TOKEN: 'test-view-token',
 				TIINGO_API_KEY: 'test-prices',
 				RECEIPT: receipt
 			},
@@ -40,6 +41,8 @@ it('delivers the configured public URL as a variable and keeps runtime credentia
 		expect(args).not.toContain('test-marker-token');
 		expect(stdin).toContain('SOMA_HUB_TOKEN=test-token');
 		expect(stdin).toContain('SOMA_MARKER_HUB_TOKEN=test-marker-token');
+		expect(stdin).toContain('SOMA_VIEW_HUB_TOKEN=test-view-token');
+		expect(args).not.toContain('test-view-token');
 		expect(stdin).not.toContain('SOMA_HUB_URL=');
 		expect(config).not.toMatch(/"SOMA_HUB_URL"\s*:/);
 	} finally {
