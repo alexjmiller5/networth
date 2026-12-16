@@ -72,7 +72,7 @@ protects the site and every API route.
 - Terminal native benefit activity lives in `benefit_transactions`, linked to
   `benefit_plans`. A configured `income_category_id` projects settled card
   purchases/refunds into accountless Benefit-paid expenses and equal opposite
-  earned-income lines. Allowance grants, declined/pending attempts and provider
+  earned-income lines. Merchant, platform and fulfillment apply only to the purchase or refund. Allowance grants, declined/pending attempts and provider
   cash payouts do not synthesize flows; bank reimbursements count on their bank
   legs. Internal/excluded overlays hide both paired lines. Benefit groups and
   splits are unsupported. Native benefit snapshots remain informational, never

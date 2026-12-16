@@ -1057,7 +1057,15 @@ it('counts settled benefit purchases with equal realized income and reverses ref
 		accounts: [],
 		txns: {},
 		overlay: [
-			{ id: 'benefits:purchase', source: 'benefits', source_id: 'purchase', category: 'Groceries' },
+			{
+				id: 'benefits:purchase',
+				source: 'benefits',
+				source_id: 'purchase',
+				category: 'Groceries',
+				merchant_id: 'store',
+				platform_id: 'ordering',
+				fulfillment: 'delivery'
+			},
 			{ id: 'benefits:refund', source: 'benefits', source_id: 'refund', category: 'Groceries' }
 		],
 		shares: [],
@@ -1121,7 +1129,24 @@ it('counts settled benefit purchases with equal realized income and reverses ref
 			}
 		]
 	};
-	const model = assemble(input);
+	const model = assemble({
+		...input,
+		finance_merchants: [
+			{ id: 'store', name: 'Shop' },
+			{ id: 'ordering', name: 'Order app' }
+		]
+	});
+	expect(model.txns.find((t) => t.source_id === 'purchase')).toMatchObject({
+		merchant: 'Shop',
+		merchantId: 'store',
+		platform: 'Order app',
+		fulfillment: 'delivery'
+	});
+	const earned = model.txns.find((t) => t.source_id === 'realized:purchase');
+	expect(earned).toBeDefined();
+	for (const field of ['merchant', 'merchantId', 'platform', 'fulfillment'])
+		expect(earned).not.toHaveProperty(field);
+
 	for (const flag of ['internal', 'excluded'] as const) {
 		const flagged = assemble({
 			...input,

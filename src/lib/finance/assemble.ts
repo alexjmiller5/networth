@@ -295,7 +295,6 @@ export function assemble(t: EstateTables): Estate {
 				}
 			}
 			const txn: Txn = {
-				...merchantDetails(o),
 				source,
 				source_id: str(r.id),
 				account_id: a?.id ?? null,
@@ -357,6 +356,8 @@ export function assemble(t: EstateTables): Estate {
 					shares: undefined
 				});
 			}
+			// Only the purchase has a seller. Realized benefit income comes from the plan.
+			Object.assign(txn, merchantDetails(o));
 		}
 	}
 	if (shares.size) throw new Error('Finance share parent is missing');
