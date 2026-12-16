@@ -303,3 +303,37 @@ describe('investment valuation', () => {
 		expect(estate.valuations).toBeUndefined();
 	});
 });
+
+it('uses one named snapshot for joined ledgers and personal spending, replacing deleted shares', async () => {
+	const hub = fakeHub({
+		accounts: [account('account-1')],
+		categories: [{ id: 'food', name: 'Food', kind: 'spending', sort: 1 }]
+	});
+	const joined = { ...transaction('bank:x', -30), source: 'bank', source_id: 'x' };
+	let pieces: Record<string, unknown>[] = [
+		{ ...joined, id: 'share:s', kind: 'share', share_id: 's', amount: -15, category: 'Food' }
+	];
+	const fetch: typeof globalThis.fetch = async (url, init) => {
+		if (String(url).endsWith('/v1/views/snapshot')) {
+			expect(init?.redirect).toBe('manual');
+			expect(JSON.parse(String(init?.body))).toEqual({
+				views: ['finance_txns', 'finance_spending']
+			});
+			return Response.json({ finance_txns: [joined], finance_spending: pieces });
+		}
+		return hub.fetch(url, init);
+	};
+	const load = async () =>
+		(await (
+			await GET(event(fetch, { ...environment, SOMA_FINANCE_READER: 'views' }))
+		).json()) as Estate;
+	expect((await load()).txns[0]).toMatchObject({
+		amount: -30,
+		shares: [{ amount: -15, category: 'Food' }]
+	});
+	pieces = [{ ...joined, id: 'txn:bank:x', kind: 'txn', category: 'Food' }];
+	expect((await load()).txns[0]).toMatchObject({ amount: -30, category: 'Food' });
+	expect(hub.pulls().map((x) => x.table)).not.toContain('txns_bank');
+	pieces = [];
+	await expect(load()).rejects.toMatchObject({ status: 502 });
+});

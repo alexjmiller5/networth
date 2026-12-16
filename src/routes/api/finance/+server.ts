@@ -6,7 +6,7 @@ import { json, error } from '@sveltejs/kit';
 import type { RequestHandler } from '@sveltejs/kit';
 import { assemble, type HubRow } from '$lib/finance/assemble';
 import { categoryIconUrl } from '$lib/server/categoryIcons';
-import { estateSource, readEstate } from '$lib/server/estate';
+import { estateSource, readEstate, readFinanceViews } from '$lib/server/estate';
 import { valueEstate } from '$lib/server/prices';
 
 const TABLES = [
@@ -44,23 +44,48 @@ export async function GET({ platform, fetch }: Parameters<RequestHandler>[0]) {
 	if (!source) throw error(503, 'Finance data is not configured yet.');
 	const prices = platform?.env?.PRICES_DB;
 	try {
+		const projected =
+			(platform?.env as { SOMA_FINANCE_READER?: string } | undefined)?.SOMA_FINANCE_READER ===
+			'views';
+		const base = projected
+			? TABLES.filter(
+					(t) =>
+						![
+							'overlay',
+							'shares',
+							'reward_components',
+							'reward_events',
+							'redemption_valuations',
+							'benefit_plans',
+							'benefit_transactions'
+						].includes(t)
+				)
+			: TABLES;
 		const read = (tables: string[]) =>
-			readEstate(source, tables, { slices: ['asset_evidence'], expand: ledgers });
+			readEstate(
+				source,
+				tables,
+				projected
+					? { slices: ['asset_evidence', 'benefit_reviews'] }
+					: { slices: ['asset_evidence'], expand: ledgers }
+			);
 		let rows: Record<string, HubRow[]>,
 			native = !!prices;
 		try {
-			({ rows } = await read(native ? [...TABLES, ...NATIVE] : TABLES));
+			({ rows } = await read(native ? [...base, ...NATIVE] : base));
 		} catch (cause) {
 			// Valuation is additive: a failed native read never blocks the estate.
 			if (!native) throw cause;
-			({ rows } = await read(TABLES));
+			({ rows } = await read(base));
 			native = false;
 		}
+		const snapshot = projected ? await readFinanceViews(source) : undefined;
 		const estate = assemble({
+			snapshot,
 			accounts: rows.accounts,
-			overlay: rows.overlay,
+			overlay: rows.overlay ?? rows.benefit_reviews,
 			finance_merchants: rows.finance_merchants,
-			shares: rows.shares,
+			shares: rows.shares ?? [],
 			points: rows.points_balances,
 			categories: rows.categories,
 			scrape_runs: rows.scrape_runs,
@@ -73,7 +98,9 @@ export async function GET({ platform, fetch }: Parameters<RequestHandler>[0]) {
 			reward_components: rows.reward_components,
 			reward_events: rows.reward_events,
 			redemption_valuations: rows.redemption_valuations,
-			txns: Object.fromEntries(ledgers(rows).map((t) => [t.slice('txns_'.length), rows[t]]))
+			txns: projected
+				? {}
+				: Object.fromEntries(ledgers(rows).map((t) => [t.slice('txns_'.length), rows[t]]))
 		});
 		let valued: Pick<typeof estate, 'coverage' | 'valuations'> = { coverage: estate.coverage };
 		if (native && prices)

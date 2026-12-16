@@ -275,6 +275,11 @@ export const COLUMNS: Record<string, string[]> = {
 // Equality slices of a table too large to copy. Each is re-read whole only
 // when its table's mark moves (the helper's `watch`).
 export const SLICES = {
+	benefit_reviews: {
+		table: 'overlay',
+		columns: ['id', 'source_id', 'reviewed_at', 'deleted_at'],
+		where: { source: 'benefits' }
+	},
 	trip_settlements: {
 		table: 'provenance',
 		columns: ['id', 'from_ref', 'to_ref', 'deleted_at'],
@@ -514,3 +519,27 @@ async function save(
 }
 
 const errorType = (cause: unknown) => (cause instanceof Error ? cause.name : 'Unknown');
+
+/** One replacement snapshot. Joined views have no incremental row cursor. */
+export async function readFinanceViews(source: EstateSource) {
+	const names = ['finance_txns', 'finance_spending'];
+	const response = await source.fetch(source.hub + '/v1/views/snapshot', {
+		method: 'POST',
+		redirect: 'manual',
+		signal: AbortSignal.timeout(20000),
+		headers: { authorization: 'Bearer ' + source.token, 'content-type': 'application/json' },
+		body: JSON.stringify({ views: names })
+	});
+	if (!response.ok) throw new Error('Finance snapshot unavailable');
+	const views = (await response.json()) as Record<string, HubRow[]>;
+	for (const name of names) {
+		const rows = views[name];
+		if (
+			!Array.isArray(rows) ||
+			rows.some((r) => typeof r.id !== 'string' || !r.id) ||
+			new Set(rows.map((r) => r.id)).size !== rows.length
+		)
+			throw new Error('Invalid finance snapshot');
+	}
+	return views;
+}

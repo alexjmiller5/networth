@@ -19,6 +19,7 @@ export interface HubRow {
 }
 
 export interface EstateTables {
+	snapshot?: Record<string, HubRow[]>;
 	accounts: HubRow[];
 	overlay: HubRow[];
 	finance_merchants?: HubRow[];
@@ -188,13 +189,60 @@ export function assemble(t: EstateTables): Estate {
 			...(r?.fulfillment ? { fulfillment: str(r.fulfillment) } : {})
 		};
 	}
+	const projected = t.snapshot;
+	const pieces = projected?.finance_spending ?? [];
+	const projectedShares: HubRow[] = [];
+	const charges = new Map<string, HubRow>();
+	const extras: Txn[] = [];
+	const reviews = new Map(t.overlay.filter(live).map((r) => [r.source_id, r.reviewed_at]));
+	for (const r of pieces) {
+		if (r.kind === 'share') {
+			projectedShares.push({ ...r, id: id(r.share_id) });
+			continue;
+		}
+		if (r.kind === 'txn') {
+			const key = id(r.source) + ':' + id(r.source_id);
+			if (charges.has(key)) throw new Error('Duplicate spending parent');
+			charges.set(key, r);
+			continue;
+		}
+		const reward = r.kind === 'reward',
+			income = r.kind === 'benefit_income';
+		if (!reward && !income && r.kind !== 'benefit') throw new Error('Unexpected spending kind');
+		const category = r.category == null ? undefined : id(r.category);
+		const reviewed = reviews.get(r.source_id);
+		extras.push({
+			source: reward ? 'rewards' : 'benefits',
+			...(income ? { shares: undefined } : {}),
+			source_id: (income ? 'realized:' : '') + id(r.source_id),
+			account_id: null,
+			date: date(r.date),
+			amount: num(r.amount),
+			balanceAmount: null,
+			...(category ? { category, categoryKind: categoryKind(category) } : {}),
+			standalone: true,
+			synthetic: false,
+			internal: false,
+			excluded: false,
+			...(reward
+				? { fundedBy: id(r.funded_by) }
+				: {
+						benefitPaid: true,
+						status: 'settled',
+						...(reviewed != null ? { reviewed_at: timestamp(reviewed) } : {}),
+						...(r.note != null ? { note: str(r.note) } : {}),
+						...(r.group != null ? { group: str(r.group) } : {}),
+						...(!income ? merchantDetails(r) : {})
+					})
+		});
+	}
 	const overlay = new Map<string, HubRow>();
 	for (const o of t.overlay.filter(live)) overlay.set(`${str(o.source)}:${str(o.source_id)}`, o);
 
 	const shares = new Map<string, TxnShare[]>();
 	const shareById = new Map<string, { parent: string; share: TxnShare }>();
 	const standalone: Txn[] = [];
-	for (const s of t.shares.filter(live)) {
+	for (const s of projected ? projectedShares : t.shares.filter(live)) {
 		if ((s.source == null) !== (s.source_id == null))
 			throw new Error('Incomplete finance share parent');
 		const share: TxnShare = {
@@ -242,6 +290,14 @@ export function assemble(t: EstateTables): Estate {
 	const txnByKey = new Map<string, Txn>();
 	const plans = new Map((t.benefit_plans ?? []).filter(live).map((p) => [id(p.id), p]));
 	const ledgers = { ...t.txns };
+	if (projected) {
+		for (const r of projected.finance_txns) {
+			const source = id(r.source);
+			if (!/^[a-z][a-z0-9_]*$/.test(source) || source === 'benefits')
+				throw new Error('Invalid projected ledger');
+			(ledgers[source] ??= []).push({ ...r, id: id(r.source_id) });
+		}
+	}
 	if (t.benefit_transactions) ledgers.benefits = t.benefit_transactions;
 	for (const [source, rows] of Object.entries(ledgers)) {
 		for (const r of rows.filter(live)) {
@@ -261,7 +317,18 @@ export function assemble(t: EstateTables): Estate {
 				throw new Error('Invalid finance account or benefit reference');
 			const key = `${source}:${id(r.id)}`;
 			if (txnByKey.has(key)) throw new Error('Duplicate finance transaction');
-			const o = overlay.get(key);
+			const piece = charges.get(key);
+			if (projected) {
+				const expected =
+					!flag(r.internal) && !flag(r.excluded) && !flag(r.synthetic) && !shares.has(key);
+				if (
+					expected !== !!piece ||
+					(piece && (num(piece.amount) !== num(r.amount) || piece.date !== r.date))
+				)
+					throw new Error('Spending and ledger disagree');
+				charges.delete(key);
+			}
+			const o = projected ? (piece ? { ...r, ...piece } : r) : overlay.get(key);
 			const amount = num(r.amount);
 			const synthetic = flag(r.synthetic);
 			let balanceAmount: number | null =
@@ -360,9 +427,14 @@ export function assemble(t: EstateTables): Estate {
 			Object.assign(txn, merchantDetails(o));
 		}
 	}
+	if (charges.size) throw new Error('Missing projected parent');
 	if (shares.size) throw new Error('Finance share parent is missing');
 	const noncash = noncashAssets(t, txnByKey, shareById, accountOf);
-	txns.push(...standalone, ...pointsPaid(t, categoryKind), ...noncash.ledger);
+	txns.push(
+		...standalone,
+		...(projected ? extras : pointsPaid(t, categoryKind)),
+		...noncash.ledger
+	);
 	txns.sort((a, b) => a.date.localeCompare(b.date));
 
 	const latestRun = new Map<string, HubRow>();

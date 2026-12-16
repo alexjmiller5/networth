@@ -17,7 +17,7 @@ protects the site and every API route.
   enabled for the public URL read path. Local runtime tests cannot prove
   Cloudflare's production routing; verify an authenticated API response
   after deploying.
-  Every Soma read goes through `readEstate` (`src/lib/server/estate.ts`): soma's
+  Ordinary table reads go through `readEstate` (`src/lib/server/estate.ts`): soma's
   table-pull helper, vendored verbatim as `table-pull.js`/`.d.ts` (refresh by
   copying soma's `core/src/table-pull.js` and `.d.ts`), asks `/v1/cursor` once per
   load and pulls only tables whose mark moved, in batches. `ESTATE_CACHE_DB`
@@ -31,9 +31,14 @@ protects the site and every API route.
   so rows purged on the hub leave within a day (empty it to force a re-read).
   Redirects fail closed (`redirect: 'manual'`), one 20-second deadline per read.
   A read that walked several pages is `complete: false`: no snapshot spans pages.
-- The assembler joins raw transactions to overlays and dated shares. A
-  category belongs to the overlay or shares, never both. Standalone shares
-  have no bank account and affect spending only.
+- With `SOMA_FINANCE_READER=views`, /api/finance reads finance_txns and
+  finance_spending together via Soma POST /v1/views/snapshot in readFinanceViews.
+  The first provides joined ledger rows, the second personal spending including
+  shares, benefits and rewards. Replace the snapshot on every load. Never merge
+  older pieces or use per-table cursors for views. Metadata, benefit review stamps
+  and valuation inputs still use readEstate. Keep balance gates, Venmo funding and
+  refundable principal in the app. Omit the flag to roll back to table assembly.
+  When adding a ledger update the Soma SQL view and verify gross and net parity.
 - The main graph's Transactions popover filters projected catalog context (ledger
   description, payee, memo, bank category, note, expense group, explicit review
   timestamp, source identity, dates and numeric details). Text contains/equality,
