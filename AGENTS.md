@@ -525,3 +525,7 @@ deploys target his Cloudflare account.
 - Run the offline helper and service-worker regression tests with the normal test
   suite; verify the production build with browser networking disabled, not Vite dev
   (SvelteKit only registers the service worker in production).
+
+## Cloudflare provisioning
+
+`scripts/provision.py` mints the `networth-deploy` account token with Individual Workers Editor on `networth`.

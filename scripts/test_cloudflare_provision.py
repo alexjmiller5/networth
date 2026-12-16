@@ -15,18 +15,21 @@ class DeployTokenTest(unittest.TestCase):
             requests.append(request)
             if request.method == "DELETE":
                 self.fail("Provisioning cannot retire the working credential")
-            if request.url.path.endswith("permission_groups"):
+            if request.url.path.endswith("/workers/scripts"):
+                result = [{"id": provision.NAME, "tag": "tag"}]
+            elif request.url.path.endswith("permission_groups"):
                 result = [{"name": name, "id": name} for name in [
-                    "Workers Scripts Write", "Workers R2 Storage Write", "D1 Write",
+                    "Individual Workers Editor", "Workers R2 Storage Write", "D1 Write",
                     "Zone Read", "Workers Routes Write", "Zone Settings Write",
                 ]]
             elif request.method == "POST":
+                self.assertTrue(request.url.path.endswith("/accounts/account-fixture/tokens"))
                 body = json.loads(request.content)
                 self.assertEqual(len(body["policies"]), 1)
                 account = body["policies"][0]
-                self.assertEqual(account["resources"], {"com.cloudflare.api.account.account-fixture": "*"})
-                self.assertEqual(account["permission_groups"], [{"id": "Workers Scripts Write"}])
-                self.assertNotEqual(body["name"], provision.NAME + "-deploy")
+                self.assertEqual(account["resources"], {"com.cloudflare.api.account.account-fixture": {"com.cloudflare.edge.worker.script.tag": "*"}})
+                self.assertEqual(account["permission_groups"], [{"id": "Individual Workers Editor"}])
+                self.assertEqual(body["name"], provision.NAME + "-deploy")
                 result = {"id": "new-id", "value": "fixture-token"}
             else:
                 result = [{"id": "existing-id", "name": provision.NAME + "-deploy"}]
