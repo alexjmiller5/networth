@@ -1253,3 +1253,90 @@ it('resolves merchants separately from platforms and preserves raw descriptions 
 	expect(txns.find((r) => r.source_id === 't3')?.shares?.[0].merchant).toBe('Store');
 	expect(txns.find((r) => r.source_id === 't4')?.merchant).toBeUndefined();
 });
+
+describe('split benefit purchases', () => {
+	const benefitTables = (): EstateTables => ({
+		...tables,
+		accounts: [],
+		txns: {},
+		overlay: [{ id: 'benefits:bt', source: 'benefits', source_id: 'bt', group: 'trip' }],
+		shares: [
+			{
+				id: 'mine',
+				source: 'benefits',
+				source_id: 'bt',
+				date: '2026-01-01',
+				amount: -20,
+				category: 'Dining',
+				group: 'trip'
+			}
+		],
+		scrape_runs: [],
+		benefit_plans: [{ id: 'plan', currency: 'USD', income_category_id: 'benefit-income' }],
+		categories: [
+			{ id: 'dining', name: 'Dining', kind: 'spending', sort: 1 },
+			{ id: 'benefit-income', name: 'Employer benefit', kind: 'income', sort: 2 }
+		],
+		benefit_transactions: [
+			{
+				id: 'bt',
+				plan_id: 'plan',
+				date: '2026-01-01',
+				amount: -40,
+				currency: 'USD',
+				kind: 'card_purchase',
+				status: 'settled'
+			}
+		]
+	});
+
+	it('attaches owned shares to the purchase and keeps the full realized income', () => {
+		const model = assemble(benefitTables());
+		const purchase = model.txns.find((t) => t.source_id === 'bt');
+		expect(purchase).toMatchObject({ amount: -40, benefitPaid: true, group: 'trip' });
+		expect(purchase?.shares?.map((s) => [s.amount, s.category])).toEqual([[-20, 'Dining']]);
+		expect(model.txns.find((t) => t.source_id === 'realized:bt')).toMatchObject({
+			amount: 40,
+			categoryKind: 'income'
+		});
+		const t = benefitTables();
+		t.shares[0].amount = -50;
+		expect(() => assemble(t)).toThrow('exceed');
+	});
+
+	it('reads projected benefit shares as benefit-paid pieces beside the full income', () => {
+		const t = benefitTables();
+		const model = assemble({
+			...t,
+			benefit_plans: undefined,
+			benefit_transactions: undefined,
+			snapshot: {
+				finance_txns: [],
+				finance_spending: [
+					{
+						kind: 'share',
+						source: 'benefits',
+						source_id: 'bt',
+						share_id: 'mine',
+						date: '2026-01-01',
+						amount: -20,
+						category: 'Dining',
+						group: 'trip'
+					},
+					{
+						kind: 'benefit_income',
+						source: 'benefits',
+						source_id: 'bt',
+						date: '2026-01-01',
+						amount: 40,
+						category: 'Employer benefit'
+					}
+				]
+			}
+		});
+		expect(model.txns.map((t) => [t.source_id, t.amount, !!t.benefitPaid])).toEqual([
+			['bt', -20, true],
+			['realized:bt', 40, true]
+		]);
+	});
+});

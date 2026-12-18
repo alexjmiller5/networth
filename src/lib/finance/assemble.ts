@@ -256,12 +256,15 @@ export function assemble(t: EstateTables): Estate {
 		for (const field of ['note', 'group', 'origin', 'counterparty'] as const)
 			if (s[field] != null) share[field] = str(s[field]);
 		if (share.amount === 0) throw new Error('Zero finance share');
-		if (s.source == null) {
+		// The projected view omits a split benefit purchase, so its owned shares stand alone.
+		const projectedBenefit = projected && s.source === 'benefits';
+		if (s.source == null || projectedBenefit) {
 			standalone.push({
 				...share,
 				date: share.date!,
-				source: null,
-				source_id: null,
+				source: projectedBenefit ? 'benefits' : null,
+				source_id: projectedBenefit ? id(s.source_id) : null,
+				...(projectedBenefit ? { benefitPaid: true } : {}),
 				account_id: null,
 				balanceAmount: null,
 				standalone: true,
@@ -391,8 +394,6 @@ export function assemble(t: EstateTables): Estate {
 			if (r.qty != null) txn.qty = num(r.qty);
 			if (r.ticker != null) txn.ticker = str(r.ticker);
 			const sh = shares.get(key);
-			// ponytail: fully owned benefit expenses; add allocation rules when a benefit purchase is split.
-			if (benefit && sh) throw new Error('Benefit purchase splits are unsupported');
 			if (sh) {
 				if (o?.category != null) throw new Error('Finance share and parent both have a category');
 				if (
