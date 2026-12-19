@@ -235,7 +235,7 @@ describe('assemble', () => {
 				],
 				txns: { venmo: [{ id: 'refund', account_id: 'wallet', date: '2026-02-01', amount: 5 }] },
 				venmo_statement_lines: [
-					{ txn_id: 'refund', type: 'Refunded transaction', amount: 5, destination }
+					{ txn_id: 'venmo:refund', type: 'Refunded transaction', amount: 5, destination }
 				],
 				scrape_runs: [
 					{
@@ -271,7 +271,7 @@ describe('assemble', () => {
 				],
 				txns: { venmo: [{ id: 'refund', account_id: 'wallet', date: '2026-02-01', amount: 5 }] },
 				venmo_statement_lines: [
-					{ txn_id: 'refund', type: 'Refunded transaction', amount: -5, destination }
+					{ txn_id: 'venmo:refund', type: 'Refunded transaction', amount: -5, destination }
 				],
 				scrape_runs: [
 					{
@@ -574,16 +574,16 @@ describe('assemble', () => {
 				]
 			},
 			venmo_statement_lines: [
-				{ txn_id: 'external', type: 'Payment', amount: -20, funding_source: 'External bank' },
+				{ txn_id: 'venmo:external', type: 'Payment', amount: -20, funding_source: 'External bank' },
 				// Linked statements can use opposite refund signs or show transfers net of fees.
 				{
-					txn_id: 'refund',
+					txn_id: 'venmo:refund',
 					type: 'Refunded transaction',
 					amount: -5,
 					destination: 'External bank'
 				},
 				{
-					txn_id: 'wallet-spend',
+					txn_id: 'venmo:wallet-spend',
 					type: 'Instant Transfer',
 					amount: -9.75,
 					funding_source: 'Venmo balance'
@@ -1241,7 +1241,7 @@ it('keeps share-specific expense context and standalone context without inventin
 		note: 'Owned portion',
 		group: 'share-story',
 		origin: 'manual',
-		counterparty: 'opaque-person'
+		counterparty_id: 'opaque-person'
 	});
 	const row = assemble(t).txns.find((t) => t.shares?.length)!;
 	expect(row.shares![0]).toMatchObject({

@@ -260,8 +260,9 @@ export function assemble(t: EstateTables): Estate {
 			category: projected ? str(s.category) : categoryName(s.category_id),
 			categoryKind: categoryKind(projected ? str(s.category) : categoryName(s.category_id))
 		};
-		for (const field of ['note', 'group', 'origin', 'counterparty'] as const)
+		for (const field of ['note', 'group', 'origin'] as const)
 			if (s[field] != null) share[field] = str(s[field]);
+		if (s.counterparty_id != null) share.counterparty = str(s.counterparty_id);
 		if (share.amount === 0) throw new Error('Zero finance share');
 		// The projected view omits a split benefit purchase, so its owned shares stand alone.
 		const projectedBenefit = projected && s.source === 'benefits';
@@ -346,7 +347,7 @@ export function assemble(t: EstateTables): Estate {
 			if (benefit && (amount === 0 || (r.kind === 'card_purchase' ? amount >= 0 : amount <= 0)))
 				throw new Error('Invalid benefit transaction sign');
 			if (source === 'venmo' && !synthetic) {
-				const lines = statements.get(str(r.id)) ?? [];
+				const lines = statements.get(`venmo:${str(r.id)}`) ?? [];
 				// The stored link is authoritative: statement amounts can differ from
 				// stories because of fees and refund signs. Verify the final ledger.
 				if (lines.length !== 1) {

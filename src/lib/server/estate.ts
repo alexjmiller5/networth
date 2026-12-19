@@ -95,7 +95,7 @@ export const COLUMNS: Record<string, string[]> = {
 		'note',
 		'group',
 		'origin',
-		'counterparty',
+		'counterparty_id',
 		'deleted_at'
 	],
 	categories: ['id', 'name', 'kind', 'icon', 'sort', 'parent_id', 'deleted_at'],
