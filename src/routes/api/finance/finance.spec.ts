@@ -176,7 +176,7 @@ it('returns a categorized redemption as points-paid spending outside every accou
 			{ id: 're', component_id: 'rc', kind: 'redeem', state: 'posted', event_date: '2030-01-15' }
 		],
 		redemption_valuations: [
-			{ id: 'rv', event_id: 're', currency: 'USD', reward_value: '43.21', category: 'Dining' }
+			{ id: 'rv', event_id: 're', currency: 'USD', reward_value: '43.21', category_id: 'dining' }
 		]
 	});
 	const estate = (await (await GET(event(hub.fetch))).json()) as Estate;

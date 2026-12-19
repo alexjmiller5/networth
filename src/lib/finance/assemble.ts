@@ -177,6 +177,13 @@ export function assemble(t: EstateTables): Estate {
 		if (!c) throw new Error('Unknown finance category');
 		return c.kind;
 	};
+	// Raw overlay, share and valuation rows store categories.id; the model keys spending by name.
+	const categoryById = new Map(categories.map((c) => [c.id, c]));
+	const categoryName = (categoryId: unknown): string => {
+		const c = categoryById.get(str(categoryId));
+		if (!c) throw new Error('Unknown finance category');
+		return c.name;
+	};
 	const sellers = new Map(
 		(t.finance_merchants ?? []).filter(live).map((r) => [id(r.id), str(r.name)])
 	);
@@ -250,8 +257,8 @@ export function assemble(t: EstateTables): Estate {
 			...(s.id == null ? {} : { share_id: id(s.id) }),
 			date: date(s.date),
 			amount: num(s.amount),
-			category: str(s.category),
-			categoryKind: categoryKind(str(s.category))
+			category: projected ? str(s.category) : categoryName(s.category_id),
+			categoryKind: categoryKind(projected ? str(s.category) : categoryName(s.category_id))
 		};
 		for (const field of ['note', 'group', 'origin', 'counterparty'] as const)
 			if (s[field] != null) share[field] = str(s[field]);
@@ -377,8 +384,16 @@ export function assemble(t: EstateTables): Estate {
 				standalone: benefit,
 				...(benefit ? { benefitPaid: true } : {})
 			};
-			if (o?.category != null) {
-				txn.category = str(o.category);
+			// joined view rows carry the name; raw overlay rows the categories.id
+			const category = projected
+				? o?.category == null
+					? undefined
+					: str(o.category)
+				: o?.category_id == null
+					? undefined
+					: categoryName(o.category_id);
+			if (category != null) {
+				txn.category = category;
 				txn.categoryKind = categoryKind(txn.category);
 			}
 			for (const field of ['name', 'payee', 'memo', 'bank_category'] as const)
@@ -395,7 +410,7 @@ export function assemble(t: EstateTables): Estate {
 			if (r.ticker != null) txn.ticker = str(r.ticker);
 			const sh = shares.get(key);
 			if (sh) {
-				if (o?.category != null) throw new Error('Finance share and parent both have a category');
+				if (category != null) throw new Error('Finance share and parent both have a category');
 				if (
 					sh.some(
 						(s) =>
@@ -433,7 +448,7 @@ export function assemble(t: EstateTables): Estate {
 	const noncash = noncashAssets(t, txnByKey, shareById, accountOf);
 	txns.push(
 		...standalone,
-		...(projected ? extras : pointsPaid(t, categoryKind)),
+		...(projected ? extras : pointsPaid(t, categoryKind, categoryName)),
 		...noncash.ledger
 	);
 	txns.sort((a, b) => a.date.localeCompare(b.date));
@@ -573,7 +588,11 @@ export function assemble(t: EstateTables): Estate {
 
 /** Categorized redemption valuations become spending funded by native units: a dated,
  * account-less row worth the frozen reward value. Only chain heads count; balances never see them. */
-function pointsPaid(t: EstateTables, categoryKind: (name: string) => CategoryKind): Txn[] {
+function pointsPaid(
+	t: EstateTables,
+	categoryKind: (name: string) => CategoryKind,
+	categoryName: (categoryId: unknown) => string
+): Txn[] {
 	const valuations = (t.redemption_valuations ?? []).filter(live);
 	const events = new Map((t.reward_events ?? []).filter(live).map((e) => [id(e.id), e]));
 	const unitOf = new Map(
@@ -585,14 +604,14 @@ function pointsPaid(t: EstateTables, categoryKind: (name: string) => CategoryKin
 		)
 	);
 	return valuations.flatMap((v): Txn[] => {
-		if (v.category == null || replaced.has(id(v.id))) return [];
+		if (v.category_id == null || replaced.has(id(v.id))) return [];
 		const e = events.get(str(v.event_id));
 		if (e?.kind !== 'redeem' || e.state !== 'posted')
 			throw new Error('Points-paid redemption is missing its posted event');
 		const amount = -num(v.reward_value);
 		// ponytail: dollars only, like every other flow here; other currencies stay unavailable.
 		if (replaced.has(id(e.id)) || v.currency !== 'USD' || !amount) return [];
-		const category = str(v.category);
+		const category = categoryName(v.category_id);
 		return [
 			{
 				source: 'rewards',

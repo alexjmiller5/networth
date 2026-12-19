@@ -56,7 +56,11 @@ async function readCardLedgers(
 		return sources.map((s) => `txns_${s}`);
 	};
 	// Like /api/finance, a paged ledger read is used as is: rows are keyed by id, so pages never double count.
-	const { rows } = await readEstate(source, ['accounts', 'overlay'], { expand: ledgers });
+	const { rows } = await readEstate(source, ['accounts', 'overlay', 'categories'], {
+		expand: ledgers
+	});
+	// overlay rows store categories.id; eligibility rules read the name
+	const categoryName = new Map(rows.categories.map((c) => [c.id, c.name]));
 	const overlay = new Map(
 		rows.overlay.filter(current).map((o) => [`${o.source}:${o.source_id}`, o] as const)
 	);
@@ -76,7 +80,7 @@ async function readCardLedgers(
 						amount: t.amount as number,
 						name: textOrNull(t.name),
 						bank_category: textOrNull(t.bank_category),
-						category: textOrNull(o?.category),
+						category: textOrNull(categoryName.get(o?.category_id)),
 						internal: o?.internal === 1 || o?.internal === true
 					};
 				})

@@ -144,9 +144,10 @@ it('rates statement periods against the card ledger, leaving pending rows and pa
 		reward_events: [period],
 		provenance: [],
 		accounts: [{ id: 'card', source: 'bank', currency: 'USD' }],
+		categories: [{ id: 'transfer', name: 'Transfer', kind: 'transfer', icon: 'tabler:x', sort: 1 }],
 		overlay: [
-			{ id: 'o1', source: 'bank', source_id: 'pay', category: 'Transfer', internal: 1 },
-			{ id: 'o2', source: 'bank', source_id: 'moved', category: null, internal: 1 }
+			{ id: 'o1', source: 'bank', source_id: 'pay', category_id: 'transfer', internal: 0 },
+			{ id: 'o2', source: 'bank', source_id: 'moved', category_id: null, internal: 1 }
 		],
 		txns_bank: [
 			txn('buy', -150),

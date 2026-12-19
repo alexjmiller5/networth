@@ -37,7 +37,7 @@ const tables: EstateTables = {
 		}
 	],
 	categories: ['Dining', 'Rent', 'Security Deposit', 'Other'].map((name, sort) => ({
-		id: `category-${sort}`,
+		id: name.toLowerCase().replace(/ /g, '-'),
 		name,
 		kind: 'spending',
 		icon: 'tabler:tag',
@@ -58,7 +58,7 @@ const tables: EstateTables = {
 		{
 			source: 'bofa',
 			source_id: 't1',
-			category: 'Dining',
+			category_id: 'dining',
 			internal: 0,
 			excluded: 0,
 			deleted_at: null
@@ -66,28 +66,40 @@ const tables: EstateTables = {
 		{
 			source: 'bofa',
 			source_id: 't2',
-			category: null,
+			category_id: null,
 			internal: 1,
 			excluded: null,
 			deleted_at: null
 		},
-		{ source: 'bofa', source_id: 't3', category: null, internal: 0, excluded: 0, deleted_at: null },
+		{
+			source: 'bofa',
+			source_id: 't3',
+			category_id: null,
+			internal: 0,
+			excluded: 0,
+			deleted_at: null
+		},
 		{
 			source: 'bofa',
 			source_id: 't4',
-			category: 'Other',
+			category_id: 'other',
 			internal: 0,
 			excluded: 1,
 			deleted_at: null
 		},
-		{ source: 'bofa', source_id: 't1', category: 'Wrong', deleted_at: '2026-01-01T00:00:00.000Z' }
+		{
+			source: 'bofa',
+			source_id: 't1',
+			category_id: 'wrong',
+			deleted_at: '2026-01-01T00:00:00.000Z'
+		}
 	],
 	shares: [
 		{
 			source: 'bofa',
 			source_id: 't3',
 			amount: -40,
-			category: 'Rent',
+			category_id: 'rent',
 			date: '2026-02-01',
 			deleted_at: null
 		},
@@ -95,7 +107,7 @@ const tables: EstateTables = {
 			source: 'bofa',
 			source_id: 't3',
 			amount: -10,
-			category: 'Security Deposit',
+			category_id: 'security-deposit',
 			date: '2026-02-01',
 			deleted_at: null
 		},
@@ -103,7 +115,7 @@ const tables: EstateTables = {
 			source: null,
 			source_id: null,
 			amount: -12.5,
-			category: 'Dining',
+			category_id: 'dining',
 			date: '2026-02-03',
 			deleted_at: null
 		}
@@ -152,11 +164,17 @@ describe('assemble', () => {
 	const e = assemble(tables);
 
 	it.each([
-		{ source: 'bofa', source_id: 'missing', amount: -10, category: 'Dining', date: '2026-02-01' },
-		{ source: 'bofa', source_id: 't3', amount: 10, category: 'Dining', date: '2026-02-01' },
-		{ source: 'bofa', source_id: 't3', amount: -151, category: 'Dining', date: '2026-02-01' },
-		{ source: 'bofa', source_id: 't1', amount: -10, category: 'Dining', date: '2026-02-01' },
-		{ source: null, source_id: null, amount: 0, category: 'Dining', date: '2026-02-01' }
+		{
+			source: 'bofa',
+			source_id: 'missing',
+			amount: -10,
+			category_id: 'dining',
+			date: '2026-02-01'
+		},
+		{ source: 'bofa', source_id: 't3', amount: 10, category_id: 'dining', date: '2026-02-01' },
+		{ source: 'bofa', source_id: 't3', amount: -151, category_id: 'dining', date: '2026-02-01' },
+		{ source: 'bofa', source_id: 't1', amount: -10, category_id: 'dining', date: '2026-02-01' },
+		{ source: null, source_id: null, amount: 0, category_id: 'dining', date: '2026-02-01' }
 	])('rejects orphaned, mis-signed, oversized, doubly categorized or zero shares', (share) => {
 		expect(() => assemble({ ...tables, shares: [share] })).toThrow();
 	});
@@ -166,7 +184,7 @@ describe('assemble', () => {
 			source: 'bofa',
 			source_id: 't3',
 			amount: -100,
-			category: 'Dining',
+			category_id: 'dining',
 			date: '2026-02-01'
 		};
 		expect(() => assemble({ ...tables, shares: [share, share] })).toThrow();
@@ -297,12 +315,12 @@ describe('assemble', () => {
 					kind: 'spending',
 					icon: 'tabler:tag',
 					sort: 5,
-					parent_id: 'category-0'
+					parent_id: 'dining'
 				}
 			]
 		});
-		expect(nested.categories.find((c) => c.id === 'deli')?.parentId).toBe('category-0');
-		expect(nested.categories.find((c) => c.id === 'category-0')).not.toHaveProperty('parentId');
+		expect(nested.categories.find((c) => c.id === 'deli')?.parentId).toBe('dining');
+		expect(nested.categories.find((c) => c.id === 'dining')).not.toHaveProperty('parentId');
 	});
 
 	it('applies the live overlay: category, internal, excluded; drops deleted rows', () => {
@@ -546,7 +564,7 @@ describe('assemble', () => {
 					currency: 'USD'
 				}
 			],
-			overlay: [{ source: 'venmo', source_id: 'external', category: 'Dining' }],
+			overlay: [{ source: 'venmo', source_id: 'external', category_id: 'dining' }],
 			txns: {
 				venmo: [
 					{ id: 'opening', account_id: 'wallet', date: '2026-01-01', amount: 100, synthetic: 1 },
@@ -808,7 +826,7 @@ describe('noncash refundable assets', () => {
 		source: 'bofa',
 		source_id,
 		amount,
-		category,
+		category_id: category.toLowerCase(),
 		date,
 		deleted_at: null
 	});
@@ -848,7 +866,9 @@ describe('noncash refundable assets', () => {
 			share('back-dep', 'r1', 157, 'Housing', '2026-04-01'),
 			share('back-sale', 'r1', 10, 'Sales', '2026-04-01')
 		],
-		overlay: [{ source: 'bofa', source_id: 'f2', category: 'Housing', internal: 0, excluded: 0 }],
+		overlay: [
+			{ source: 'bofa', source_id: 'f2', category_id: 'housing', internal: 0, excluded: 0 }
+		],
 		txns: {
 			bofa: [
 				{ id: 'f1', account_id: 'chk', date: '2026-03-01', amount: -300, deleted_at: null },
@@ -976,7 +996,7 @@ describe('points-paid consumption', () => {
 				event_id: 're',
 				currency: 'USD',
 				reward_value: '43.21',
-				category: 'Dining',
+				category_id: 'dining',
 				supersedes_id: null,
 				deleted_at: null
 			}
@@ -1014,7 +1034,7 @@ describe('points-paid consumption', () => {
 
 	it('skips uncategorized, retired, superseded, stale and non-dollar redemptions', () => {
 		const t = base();
-		t.redemption_valuations![0].category = null;
+		t.redemption_valuations![0].category_id = null;
 		expect(paid(t)).toEqual([]);
 		for (const change of [
 			(t: EstateTables) => (t.redemption_valuations![0].deleted_at = '2026-03-01T00:00:00.000Z'),
@@ -1039,7 +1059,7 @@ describe('points-paid consumption', () => {
 
 	it('rejects a categorized redemption with an unknown category, missing event or bad money', () => {
 		for (const change of [
-			(t: EstateTables) => (t.redemption_valuations![0].category = 'Nope'),
+			(t: EstateTables) => (t.redemption_valuations![0].category_id = 'nope'),
 			(t: EstateTables) => (t.reward_events![0].deleted_at = '2026-03-01T00:00:00.000Z'),
 			(t: EstateTables) => (t.reward_events![0].kind = 'earn'),
 			(t: EstateTables) => (t.redemption_valuations![0].reward_value = 'lots')
@@ -1061,12 +1081,12 @@ it('counts settled benefit purchases with equal realized income and reverses ref
 				id: 'benefits:purchase',
 				source: 'benefits',
 				source_id: 'purchase',
-				category: 'Groceries',
+				category_id: 'groceries',
 				merchant_id: 'store',
 				platform_id: 'ordering',
 				fulfillment: 'delivery'
 			},
-			{ id: 'benefits:refund', source: 'benefits', source_id: 'refund', category: 'Groceries' }
+			{ id: 'benefits:refund', source: 'benefits', source_id: 'refund', category_id: 'groceries' }
 		],
 		shares: [],
 		scrape_runs: [],
@@ -1267,7 +1287,7 @@ describe('split benefit purchases', () => {
 				source_id: 'bt',
 				date: '2026-01-01',
 				amount: -20,
-				category: 'Dining',
+				category_id: 'dining',
 				group: 'trip'
 			}
 		],
