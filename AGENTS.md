@@ -83,7 +83,7 @@ protects the site and every API route.
   (shares with source `benefits`) contributes its owned shares as Benefit-paid
   pieces instead of the full expense; its realized income stays the full amount. Native benefit snapshots remain informational, never
   custody balances or net-worth assets. Dollar projections require USD.
-- A redemption whose `redemption_valuations.category` is set is points-paid
+- A redemption whose `redemption_valuations.category_id` is set is points-paid
   consumption: one account-less spending row (source `rewards`, `fundedBy` its
   native unit) worth the frozen `reward_value` on the redeem event's source date.
   Only USD valuation and event chain heads count; it never moves a balance, and a
