@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount, untrack, type Snippet } from 'svelte';
+	import IconHeartHandshake from '@tabler/icons-svelte/icons/heart-handshake';
 	import IconMapPin from '@tabler/icons-svelte/icons/map-pin';
 	import {
 		tripKey,
@@ -764,6 +765,16 @@
 								: 'Loading markers'}
 						onclick={() => (markersOpen = true)}><IconFlag size={16} />Markers</Button
 					>{/if}
+				<Button
+					variant="outline"
+					class="min-h-9"
+					aria-pressed={controls.excludeParentSupport}
+					title="Leave money from parents out of spending and income views; balances are unchanged"
+					onclick={() => (controls.excludeParentSupport = !controls.excludeParentSupport)}
+					><IconHeartHandshake size={16} />{controls.excludeParentSupport
+						? 'Include parent support'
+						: 'Exclude parent support'}</Button
+				>
 				<Button
 					variant="outline"
 					class="min-h-9"

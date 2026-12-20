@@ -70,6 +70,8 @@ export const REWARDS_PAID = 'rewards-paid';
 export const BENEFITS_PAID = 'benefits-paid';
 export const ASSET_CLASSES: AssetClass[] = ['cash', 'investments', 'deposits'];
 export const ACCOUNT_STATUSES = ['open', 'closed'] as const;
+/** Catalog root of money from parents; the toggle removes it and its children. */
+export const PARENT_SUPPORT_ID = 'parents-support';
 export const BALANCE_SOURCES = ['accounts', 'rewards'] as const;
 /** The dashboard's one vocabulary for account filters, shared by menus and summaries. */
 export const STATUS_LABELS = { open: 'Open', closed: 'Closed' } as const;
@@ -124,6 +126,8 @@ export interface Controls {
 	 * checked against the live tree when the view is built. */
 	categoryNode: string;
 	excludedCategoryId?: string;
+	/** Drop Parents' support income (and its children) from flow views. */
+	excludeParentSupport: boolean;
 }
 const record = (v: unknown): Record<string, unknown> =>
 	v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -241,6 +245,7 @@ export function readControls(
 			value: typeof filter.value === 'string' ? filter.value : ''
 		},
 		hideAmounts: saved.hideAmounts === true,
+		excludeParentSupport: saved.excludeParentSupport === true,
 		showAverage: saved.showAverage === true,
 		showMarkers: saved.showMarkers !== false,
 		presentation: choice(saved.presentation, ['chart', 'overview'], 'chart'),
@@ -431,12 +436,20 @@ export function buildView(
 					.map((c) => c.id)
 			: []
 	);
+	const supportIds = new Set(
+		state.excludeParentSupport
+			? categories
+					.filter((c) => lineage(tree, c.id).some((a) => a.id === PARENT_SUPPORT_ID))
+					.map((c) => c.id)
+			: []
+	);
 	// Filter owned pieces after splitting, never remove raw ledger balance effects.
 	if (isFlow)
 		txns = flowPieces(txns)
 			.filter(
 				(t) =>
 					!categoryExclusionUnavailable &&
+					!supportIds.has(tree.byName.get(t.category ?? '')?.id ?? '') &&
 					(!excludedCategory ||
 						!excludedCategoryIds.has(tree.byName.get(t.category ?? '')?.id ?? '')) &&
 					matchesTransaction(t, state.txnFilter)

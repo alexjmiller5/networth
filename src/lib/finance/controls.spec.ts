@@ -1595,3 +1595,57 @@ it('groups accountless owned shares with their trips while keeping source filter
 		).total
 	).toBe(6);
 });
+
+it('drops parent support income from flow views only when the toggle is on', () => {
+	const catalog = [
+		...categories,
+		{
+			id: 'parents-support',
+			name: "Parents' support",
+			kind: 'income' as const,
+			icon: 'tabler:home',
+			sort: 90
+		},
+		{
+			id: 'parents-support-rent',
+			name: 'Rent support',
+			kind: 'income' as const,
+			icon: 'tabler:home',
+			sort: 91,
+			parentId: 'parents-support'
+		},
+		{ id: 'rent', name: 'Rent', kind: 'spending' as const, icon: 'tabler:home', sort: 92 }
+	];
+	const rows = [
+		{ account_id: 'account-1', date: min, amount: 1000, category: 'Rent support' },
+		{ account_id: 'account-1', date: min, amount: 50, category: "Parents' support" },
+		{ account_id: 'account-1', date: min, amount: -1000, category: 'Rent' }
+	];
+	const s = state({ measure: 'activity', flows: ['spending', 'income'] });
+	expect(buildView(rows, accounts, catalog, s).total).toBe(50);
+	expect(buildView(rows, accounts, catalog, { ...s, excludeParentSupport: true }).total).toBe(
+		-1000
+	);
+	expect(
+		buildView(rows, accounts, catalog, { ...s, flows: ['spending'], excludeParentSupport: true })
+			.total
+	).toBe(1000);
+	// Balances keep the real ledger effect.
+	expect(
+		buildView(rows, accounts, catalog, {
+			...state({ cumulativeChoice: true }),
+			excludeParentSupport: true
+		}).total
+	).toBe(50);
+});
+
+it('persists the parent support toggle', () => {
+	const store = new Map<string, string>();
+	const storage = {
+		getItem: (k: string) => store.get(k) ?? null,
+		setItem: (k: string, v: string) => void store.set(k, v)
+	};
+	expect(readControls(storage, min, max).excludeParentSupport).toBe(false);
+	writeControls(storage, { ...readControls(storage, min, max), excludeParentSupport: true });
+	expect(readControls(storage, min, max).excludeParentSupport).toBe(true);
+});
