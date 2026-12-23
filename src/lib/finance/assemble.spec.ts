@@ -1057,9 +1057,8 @@ describe('points-paid consumption', () => {
 		}
 	});
 
-	it('rejects a categorized redemption with an unknown category, missing event or bad money', () => {
+	it('rejects a categorized redemption with a missing event or bad money', () => {
 		for (const change of [
-			(t: EstateTables) => (t.redemption_valuations![0].category_id = 'nope'),
 			(t: EstateTables) => (t.reward_events![0].deleted_at = '2026-03-01T00:00:00.000Z'),
 			(t: EstateTables) => (t.reward_events![0].kind = 'earn'),
 			(t: EstateTables) => (t.redemption_valuations![0].reward_value = 'lots')
@@ -1358,5 +1357,59 @@ describe('split benefit purchases', () => {
 			['bt', -20, true],
 			['realized:bt', 40, true]
 		]);
+	});
+
+	it('resolves projected categories by id before the view name and never throws on an unknown one', () => {
+		const t = benefitTables();
+		const row = (share_id: string, category: unknown, category_id: unknown) => ({
+			kind: 'share',
+			source: null,
+			source_id: null,
+			share_id,
+			date: '2026-01-01',
+			amount: -5,
+			category,
+			category_id
+		});
+		const model = assemble({
+			...t,
+			benefit_plans: undefined,
+			benefit_transactions: undefined,
+			shares: [],
+			snapshot: {
+				finance_txns: [],
+				finance_spending: [
+					row('stale-name', null, 'dining'),
+					row('renamed', 'Old name', 'dining'),
+					row('name-only', 'Dining', undefined),
+					row('unknown', 'Gone', 'gone'),
+					{
+						kind: 'benefit',
+						source: 'benefits',
+						source_id: 'b1',
+						date: '2026-01-01',
+						amount: -3,
+						category: null,
+						category_id: 'gone'
+					}
+				]
+			}
+		});
+		expect(model.txns.map((x) => [x.share_id ?? x.source_id, x.category, x.categoryKind])).toEqual([
+			['stale-name', 'Dining', 'spending'],
+			['renamed', 'Dining', 'spending'],
+			['name-only', 'Dining', 'spending'],
+			['unknown', '', undefined],
+			['b1', undefined, undefined]
+		]);
+	});
+
+	it('leaves raw rows with an unknown category id uncategorized', () => {
+		const model = assemble({
+			...tables,
+			overlay: tables.overlay.map((o) => ({ ...o, category_id: o.category_id && 'gone' })),
+			shares: []
+		});
+		expect(model.txns.some((x) => x.category)).toBe(false);
 	});
 });

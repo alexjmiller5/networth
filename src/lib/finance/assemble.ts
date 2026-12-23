@@ -172,18 +172,13 @@ export function assemble(t: EstateTables): Estate {
 		})
 		.sort((a, b) => a.sort - b.sort);
 	const categoryOf = new Map(categories.map((c) => [c.name, c]));
-	const categoryKind = (name: string): CategoryKind => {
-		const c = categoryOf.get(name);
-		if (!c) throw new Error('Unknown finance category');
-		return c.kind;
-	};
-	// Raw overlay, share and valuation rows store categories.id; the model keys spending by name.
+	// Rows store categories.id; a view's derived name is only the fallback, since a stale view
+	// can lose it. An unknown category resolves to nothing: the row stays uncategorized.
 	const categoryById = new Map(categories.map((c) => [c.id, c]));
-	const categoryName = (categoryId: unknown): string => {
-		const c = categoryById.get(str(categoryId));
-		if (!c) throw new Error('Unknown finance category');
-		return c.name;
-	};
+	const categoryFor: CategoryFor = (categoryId, name) =>
+		(categoryId == null ? undefined : categoryById.get(String(categoryId))) ??
+		(name == null ? undefined : categoryOf.get(String(name)));
+	const categorized = (c?: Category) => (c ? { category: c.name, categoryKind: c.kind } : {});
 	const sellers = new Map(
 		(t.finance_merchants ?? []).filter(live).map((r) => [id(r.id), str(r.name)])
 	);
@@ -216,7 +211,6 @@ export function assemble(t: EstateTables): Estate {
 		const reward = r.kind === 'reward',
 			income = r.kind === 'benefit_income';
 		if (!reward && !income && r.kind !== 'benefit') throw new Error('Unexpected spending kind');
-		const category = r.category == null ? undefined : id(r.category);
 		const reviewed = reviews.get(r.source_id);
 		extras.push({
 			source: reward ? 'rewards' : 'benefits',
@@ -226,7 +220,7 @@ export function assemble(t: EstateTables): Estate {
 			date: date(r.date),
 			amount: num(r.amount),
 			balanceAmount: null,
-			...(category ? { category, categoryKind: categoryKind(category) } : {}),
+			...categorized(categoryFor(r.category_id, r.category)),
 			standalone: true,
 			synthetic: false,
 			internal: false,
@@ -257,8 +251,9 @@ export function assemble(t: EstateTables): Estate {
 			...(s.id == null ? {} : { share_id: id(s.id) }),
 			date: date(s.date),
 			amount: num(s.amount),
-			category: projected ? str(s.category) : categoryName(s.category_id),
-			categoryKind: categoryKind(projected ? str(s.category) : categoryName(s.category_id))
+			// '' keeps an unresolved share in the uncategorized review count.
+			category: '',
+			...categorized(categoryFor(s.category_id, projected ? s.category : undefined))
 		};
 		for (const field of ['note', 'group', 'origin'] as const)
 			if (s[field] != null) share[field] = str(s[field]);
@@ -385,18 +380,8 @@ export function assemble(t: EstateTables): Estate {
 				standalone: benefit,
 				...(benefit ? { benefitPaid: true } : {})
 			};
-			// joined view rows carry the name; raw overlay rows the categories.id
-			const category = projected
-				? o?.category == null
-					? undefined
-					: str(o.category)
-				: o?.category_id == null
-					? undefined
-					: categoryName(o.category_id);
-			if (category != null) {
-				txn.category = category;
-				txn.categoryKind = categoryKind(txn.category);
-			}
+			const category = categoryFor(o?.category_id, projected ? o?.category : undefined);
+			Object.assign(txn, categorized(category));
 			for (const field of ['name', 'payee', 'memo', 'bank_category'] as const)
 				if (r[field] != null) txn[field] = str(r[field]);
 			for (const field of ['note', 'group'] as const)
@@ -447,11 +432,7 @@ export function assemble(t: EstateTables): Estate {
 	if (charges.size) throw new Error('Missing projected parent');
 	if (shares.size) throw new Error('Finance share parent is missing');
 	const noncash = noncashAssets(t, txnByKey, shareById, accountOf);
-	txns.push(
-		...standalone,
-		...(projected ? extras : pointsPaid(t, categoryKind, categoryName)),
-		...noncash.ledger
-	);
+	txns.push(...standalone, ...(projected ? extras : pointsPaid(t, categoryFor)), ...noncash.ledger);
 	txns.sort((a, b) => a.date.localeCompare(b.date));
 
 	const latestRun = new Map<string, HubRow>();
@@ -589,11 +570,8 @@ export function assemble(t: EstateTables): Estate {
 
 /** Categorized redemption valuations become spending funded by native units: a dated,
  * account-less row worth the frozen reward value. Only chain heads count; balances never see them. */
-function pointsPaid(
-	t: EstateTables,
-	categoryKind: (name: string) => CategoryKind,
-	categoryName: (categoryId: unknown) => string
-): Txn[] {
+type CategoryFor = (categoryId: unknown, name?: unknown) => Category | undefined;
+function pointsPaid(t: EstateTables, categoryFor: CategoryFor): Txn[] {
 	const valuations = (t.redemption_valuations ?? []).filter(live);
 	const events = new Map((t.reward_events ?? []).filter(live).map((e) => [id(e.id), e]));
 	const unitOf = new Map(
@@ -612,7 +590,7 @@ function pointsPaid(
 		const amount = -num(v.reward_value);
 		// ponytail: dollars only, like every other flow here; other currencies stay unavailable.
 		if (replaced.has(id(e.id)) || v.currency !== 'USD' || !amount) return [];
-		const category = categoryName(v.category_id);
+		const category = categoryFor(v.category_id);
 		return [
 			{
 				source: 'rewards',
@@ -621,8 +599,7 @@ function pointsPaid(
 				date: date(e.event_date ?? e.posted_date),
 				amount,
 				balanceAmount: null,
-				category,
-				categoryKind: categoryKind(category),
+				...(category ? { category: category.name, categoryKind: category.kind } : {}),
 				fundedBy: id(unitOf.get(str(e.component_id))),
 				standalone: true,
 				synthetic: false,
