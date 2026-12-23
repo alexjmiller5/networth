@@ -52,7 +52,6 @@ export async function GET({ platform, fetch }: Parameters<RequestHandler>[0]) {
 					(t) =>
 						![
 							'overlay',
-							'shares',
 							'reward_components',
 							'reward_events',
 							'redemption_valuations',

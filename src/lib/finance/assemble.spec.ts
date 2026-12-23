@@ -1375,10 +1375,12 @@ describe('split benefit purchases', () => {
 			...t,
 			benefit_plans: undefined,
 			benefit_transactions: undefined,
-			shares: [],
+			// A stale view can omit category_id; the pulled share row still carries it.
+			shares: [{ id: 'from-table', category_id: 'dining' }],
 			snapshot: {
 				finance_txns: [],
 				finance_spending: [
+					row('from-table', null, undefined),
 					row('stale-name', null, 'dining'),
 					row('renamed', 'Old name', 'dining'),
 					row('name-only', 'Dining', undefined),
@@ -1396,6 +1398,7 @@ describe('split benefit purchases', () => {
 			}
 		});
 		expect(model.txns.map((x) => [x.share_id ?? x.source_id, x.category, x.categoryKind])).toEqual([
+			['from-table', 'Dining', 'spending'],
 			['stale-name', 'Dining', 'spending'],
 			['renamed', 'Dining', 'spending'],
 			['name-only', 'Dining', 'spending'],

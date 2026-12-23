@@ -243,6 +243,8 @@ export function assemble(t: EstateTables): Estate {
 	const shares = new Map<string, TxnShare[]>();
 	const shareById = new Map<string, { parent: string; share: TxnShare }>();
 	const standalone: Txn[] = [];
+	// A stale view can omit a share's category_id; the pulled shares table still has it.
+	const shareCategory = new Map(t.shares.filter(live).map((s) => [s.id, s.category_id]));
 	for (const s of projected ? projectedShares : t.shares.filter(live)) {
 		if ((s.source == null) !== (s.source_id == null))
 			throw new Error('Incomplete finance share parent');
@@ -253,7 +255,9 @@ export function assemble(t: EstateTables): Estate {
 			amount: num(s.amount),
 			// '' keeps an unresolved share in the uncategorized review count.
 			category: '',
-			...categorized(categoryFor(s.category_id, projected ? s.category : undefined))
+			...categorized(
+				categoryFor(s.category_id ?? shareCategory.get(s.id), projected ? s.category : undefined)
+			)
 		};
 		for (const field of ['note', 'group', 'origin'] as const)
 			if (s[field] != null) share[field] = str(s[field]);

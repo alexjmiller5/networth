@@ -37,7 +37,9 @@ protects the site and every API route.
   shares, benefits and rewards. Replace the snapshot on every load. Never merge
   older pieces or use per-table cursors for views. Metadata, benefit review stamps
   and valuation inputs still use readEstate. Keep balance gates, Venmo funding and
-  refundable principal in the app. Omit the flag to roll back to table assembly.
+  refundable principal in the app. Categories resolve by `category_id` (the view row's,
+  else the pulled `shares` row's), then the view's name; an unknown one leaves the row
+  uncategorized, never an error. Omit the flag to roll back to table assembly.
   When adding a ledger update the Soma SQL view and verify gross and net parity.
 - The main graph's Transactions popover filters projected catalog context (ledger
   description, payee, memo, bank category, note, expense group, explicit review
