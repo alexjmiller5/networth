@@ -48,6 +48,8 @@
 	import giftSvg from '@tabler/icons/outline/gift.svg?raw';
 	import walletSvg from '@tabler/icons/outline/wallet.svg?raw';
 	import IconSum from '@tabler/icons-svelte/icons/sum';
+	import IconPercentage from '@tabler/icons-svelte/icons/percentage';
+	import IconReceiptTax from '@tabler/icons-svelte/icons/receipt-tax';
 	import IconRefresh from '@tabler/icons-svelte/icons/refresh';
 	import IconHelp from '@tabler/icons-svelte/icons/help';
 	import IconBuildingBank from '@tabler/icons-svelte/icons/building-bank';
@@ -442,6 +444,15 @@
 					]
 	);
 	const totals = $derived(totalLabels(view.isFlow, controls.bucket));
+	const percent = $derived(controls.scale === 'percent');
+	const summaryTotal = $derived(
+		view.summary.reduce((sum, row) => sum + Math.abs(row.value ?? 0), 0)
+	);
+	const formatShare = new Intl.NumberFormat('en-US', { style: 'percent', maximumFractionDigits: 1 })
+		.format;
+	/** A tile's share of the absolute total of the tiles shown; unavailable stays unavailable. */
+	const shareOf = (value: number | null) =>
+		value === null || !summaryTotal ? null : Math.abs(value) / summaryTotal;
 	const accountStatus = $derived(
 		controls.accountStatuses.length === 1 ? controls.accountStatuses[0] : 'all'
 	);
@@ -1101,7 +1112,33 @@
 				</Select.Content>
 			</Select.Root>
 
+			<Select.Root
+				type="single"
+				value={controls.scale}
+				onValueChange={(v) => (controls.scale = v as Controls['scale'])}
+			>
+				<Select.Trigger class="min-h-9" aria-label="Amounts or percent">
+					<IconPercentage size={16} class="text-muted-foreground" />
+					{percent ? 'Percent' : 'Amounts'}
+				</Select.Trigger>
+				<Select.Content>
+					<Select.Item value="amount" label="Amounts" />
+					<Select.Item value="percent" label="Percent" />
+				</Select.Content>
+			</Select.Root>
+
 			<TransactionFilter bind:filter={controls.txnFilter} disabled={!view.isFlow} />
+
+			<Button
+				variant={controls.taxOnly && view.isFlow ? 'default' : 'outline'}
+				disabled={!controls.taxLens || !view.isFlow}
+				aria-pressed={controls.taxOnly}
+				title={controls.taxLens
+					? 'Show only taxable income and taxes in flow views. Choose Yearly for the tax rate.'
+					: 'Apply a saved view that defines taxable income and tax categories'}
+				onclick={() => (controls.taxOnly = !controls.taxOnly)}
+				><IconReceiptTax size={16} />Taxes only</Button
+			>
 
 			<Button
 				variant={controls.showAverage ? 'default' : 'outline'}
@@ -1171,14 +1208,17 @@
 					{@const coverage = account
 						? data.coverage.find((c) => c.account_id === account.id)
 						: undefined}
+					{@const share = shareOf(row.value)}
 					<article
 						class="flex min-w-0 flex-col gap-1 rounded-md border p-2"
 						class:opacity-60={row.value === null && view.isFlow}
-						title={row.value === null && !view.isFlow
-							? coverage
+						title={row.value === null
+							? !view.isFlow && coverage
 								? coverageText(coverage).details
 								: undefined
-							: undefined}
+							: controls.hideAmounts || share === null
+								? undefined
+								: `${money(row.value)} · ${formatShare(share)}`}
 					>
 						<div class="flex items-start gap-2 text-xs">
 							{#if iconFor(row.key) && (groupBy === 'account' || groupBy === 'bank')}<img
@@ -1203,8 +1243,21 @@
 							>
 						</div>
 						<div class="text-lg font-semibold tabular-nums">
-							{row.value === null ? (view.isFlow ? money(0) : 'Unavailable') : money(row.value)}
+							{row.value === null
+								? view.isFlow
+									? money(0)
+									: 'Unavailable'
+								: percent && share !== null
+									? controls.hideAmounts
+										? 'Hidden'
+										: formatShare(share)
+									: money(row.value)}
 						</div>
+						{#if percent && share !== null}
+							<div class="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
+								<div class="h-full rounded-full bg-primary" style:width={`${share * 100}%`}></div>
+							</div>
+						{/if}
 						<p class="text-xs text-muted-foreground">
 							{#if account?.closed}Closed ·
 							{/if}
@@ -1226,6 +1279,7 @@
 			<BalanceChart
 				data={view.data}
 				cashback={view.cashback}
+				{percent}
 				average={view.average}
 				averageLabel={view.cumulative
 					? view.isFlow
@@ -1257,6 +1311,36 @@
 		{#if !view.applicable.length}<p class="text-sm text-muted-foreground" role="status">
 				No matching data in this date range.
 			</p>{/if}
+		{#if view.taxYears?.length}
+			<section aria-label="Yearly tax rate" class="flex flex-col gap-2">
+				<div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+					{#each view.taxYears as year (year.year)}
+						<article class="flex min-w-0 flex-col gap-1 rounded-md border p-2">
+							<div class="text-xs font-medium">{year.year} tax rate</div>
+							<div class="text-lg font-semibold tabular-nums">
+								{controls.hideAmounts
+									? 'Hidden'
+									: year.rate === null
+										? 'Unavailable'
+										: formatShare(year.rate)}
+							</div>
+							<p class="text-xs text-muted-foreground">
+								{money(year.taxes)} taxes{year.refunds ? `, ${money(year.refunds)} refunded` : ''}
+								on {money(year.income)} taxable income
+							</p>
+						</article>
+					{/each}
+				</div>
+				<p class="text-xs text-muted-foreground">
+					Recorded taxes less refunds, over recorded taxable income, within the selected dates. A
+					refund counts in the year it arrives.
+				</p>
+			</section>
+		{:else if controls.taxOnly && view.isFlow && controls.bucket !== 'year'}
+			<p class="text-xs text-muted-foreground" role="status">
+				Choose Yearly to see the tax rate for each year.
+			</p>
+		{/if}
 
 		{#if groupBy === 'trip'}
 			{#if tripLoading || !tripData || tripData.unavailable}

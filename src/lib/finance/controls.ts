@@ -26,6 +26,7 @@ import type {
 	Txn
 } from './types';
 import type { AccountValuation } from './valuation';
+import { parseTaxLens, taxRole, taxYears, type TaxLens } from './tax';
 import { addDays, clampRange, getPresetRange, PRESET_LABELS, type PresetLabel } from './presets';
 import {
 	categoryTree,
@@ -128,6 +129,12 @@ export interface Controls {
 	excludedCategoryId?: string;
 	/** Drop Parents' support income (and its children) from flow views. */
 	excludeParentSupport: boolean;
+	/** Plot each bucket as shares of its total instead of amounts; tooltips carry both. */
+	scale: 'amount' | 'percent';
+	/** Owner-defined tax roles; a saved view supplies them. */
+	taxLens: TaxLens | null;
+	/** Narrow flow views to taxable income and taxes. Needs a tax definition. */
+	taxOnly: boolean;
 }
 const record = (v: unknown): Record<string, unknown> =>
 	v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
@@ -206,6 +213,7 @@ export function readControls(
 	if (!('hidden' in saved)) hidden[groupBy] = strings(saved.excluded);
 	const filter = record(saved.txnFilter);
 	const reward = record(saved.rewardFilters);
+	const taxLens = parseTaxLens(saved.taxLens);
 	const rewardHidden = record(reward.hidden);
 	return {
 		showCashback: saved.showCashback === true,
@@ -246,6 +254,9 @@ export function readControls(
 		},
 		hideAmounts: saved.hideAmounts === true,
 		excludeParentSupport: saved.excludeParentSupport === true,
+		scale: choice(saved.scale, ['amount', 'percent'], 'amount'),
+		taxLens,
+		taxOnly: !!taxLens && saved.taxOnly === true,
 		showAverage: saved.showAverage === true,
 		showMarkers: saved.showMarkers !== false,
 		presentation: choice(saved.presentation, ['chart', 'overview'], 'chart'),
@@ -443,12 +454,14 @@ export function buildView(
 					.map((c) => c.id)
 			: []
 	);
+	const taxLens = isFlow && state.taxOnly ? state.taxLens : null;
 	// Filter owned pieces after splitting, never remove raw ledger balance effects.
 	if (isFlow)
 		txns = flowPieces(txns)
 			.filter(
 				(t) =>
 					!categoryExclusionUnavailable &&
+					(!taxLens || !t.category || taxRole(tree, taxLens, t.category)) &&
 					!supportIds.has(tree.byName.get(t.category ?? '')?.id ?? '') &&
 					(!excludedCategory ||
 						!excludedCategoryIds.has(tree.byName.get(t.category ?? '')?.id ?? '')) &&
@@ -778,6 +791,8 @@ export function buildView(
 				})
 			: undefined;
 	return {
+		taxYears:
+			taxLens && bucket === 'year' ? taxYears(txns, categories, taxLens, start, end) : undefined,
 		cashback,
 		categoryExclusionUnavailable,
 		merchantNames,

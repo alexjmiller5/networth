@@ -237,6 +237,23 @@ export function netTotals(s: StackedSeries): number[] {
 		.map((v) => v / 100);
 }
 
+/** Each bucket as signed shares (0-100) of its absolute total, so mixed-sign stacks
+ * still add up to 100. Unavailable values stay unavailable. */
+export function percentShares(s: StackedSeries): StackedSeries {
+	const totals = s.dates.map((_, i) =>
+		s.series.reduce((sum, ser) => sum + Math.abs(ser.data[i] ?? 0), 0)
+	);
+	return {
+		dates: s.dates,
+		series: s.series.map((ser) => ({
+			key: ser.key,
+			data: ser.data.map((v, i) =>
+				v === null ? null : totals[i] ? Math.round((v / totals[i]) * 10000) / 100 : 0
+			)
+		}))
+	};
+}
+
 /** Matches the spending view: shares are independent of the parent's flags.
  * Unsplit internal, excluded and synthetic transactions do not contribute.
  * Principal linked to a noncash asset moves a balance, so only the rest flows. */

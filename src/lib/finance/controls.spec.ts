@@ -1649,3 +1649,51 @@ it('persists the parent support toggle', () => {
 	writeControls(storage, { ...readControls(storage, min, max), excludeParentSupport: true });
 	expect(readControls(storage, min, max).excludeParentSupport).toBe(true);
 });
+
+it('persists the percent scale and a valid tax definition, dropping a malformed one', () => {
+	const tax = { incomeIds: ['pay'], taxIds: ['levy'], refundIds: [], excludeIds: [] };
+	expect(state({}).scale).toBe('amount');
+	expect(state({}).taxLens).toBeNull();
+	const saved = state({ scale: 'percent', taxLens: tax, taxOnly: true });
+	expect([saved.scale, saved.taxLens, saved.taxOnly]).toEqual(['percent', tax, true]);
+	const broken = restore(JSON.stringify({ taxLens: { incomeIds: [] }, taxOnly: true }));
+	expect([broken.taxLens, broken.taxOnly]).toEqual([null, false]);
+});
+
+it('narrows flows to taxable income and taxes and reports the yearly rate', () => {
+	const kinds = { Pay: 'income', Gift: 'income', Levy: 'spending', Food: 'spending' } as const;
+	const catalog = Object.entries(kinds).map(([name, kind], sort) => ({
+		id: name.toLowerCase(),
+		name,
+		kind,
+		icon: 'tabler:tag',
+		sort
+	}));
+	const rows = Object.keys(kinds).map((name, i) => ({
+		account_id: 'account-1',
+		date: min,
+		amount: [1000, 300, -200, -50][i],
+		category: name,
+		categoryKind: kinds[name as keyof typeof kinds]
+	}));
+	const s = state({
+		measure: 'activity',
+		groupBy: 'category',
+		bucket: 'year',
+		taxLens: { incomeIds: ['pay'], taxIds: ['levy'], refundIds: [], excludeIds: [] },
+		taxOnly: true
+	});
+	const view = buildView(rows, accounts, catalog, s);
+	expect(view.data.series.map((x) => x.key).sort()).toEqual(['Levy', 'Pay']);
+	expect(view.total).toBe(800);
+	expect(view.taxYears).toEqual([
+		{ year: min.slice(0, 4), income: 1000, taxes: 200, refunds: 0, rate: 0.2 }
+	]);
+	const off = buildView(rows, accounts, catalog, { ...s, taxOnly: false });
+	expect([off.total, off.taxYears]).toEqual([1050, undefined]);
+	expect(buildView(rows, accounts, catalog, { ...s, bucket: 'month' }).taxYears).toBeUndefined();
+	// Balances keep every ledger row.
+	expect(
+		buildView(rows, accounts, catalog, { ...s, measure: 'balances', groupBy: 'account' }).total
+	).toBe(1050);
+});

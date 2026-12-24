@@ -35,7 +35,13 @@
 	} from 'chart.js';
 	import 'chartjs-adapter-dayjs-4';
 	import dayjs from 'dayjs';
-	import { averageValue, netTotals, type StackedSeries, type Bucket } from '$lib/finance/series';
+	import {
+		averageValue,
+		netTotals,
+		percentShares,
+		type StackedSeries,
+		type Bucket
+	} from '$lib/finance/series';
 
 	Chart.register(
 		LineController,
@@ -81,6 +87,8 @@
 		/** Tooltip and tick formatting; dollars unless a native unit is plotted. */
 		format?: (value: number) => string;
 		tickFormat?: (value: number) => string;
+		/** Plot each bucket as shares of its total; tooltips keep the amounts. */
+		percent?: boolean;
 		ariaLabel?: string;
 	}
 	const {
@@ -106,6 +114,7 @@
 		iconComponent = () => IconHelp,
 		format,
 		tickFormat,
+		percent = false,
 		ariaLabel = 'Financial series for the selected date range'
 	}: Props = $props();
 
@@ -370,7 +379,14 @@
 			const url = iconFor(key);
 			return url ? iconCanvas(url, color(key)) : 'rectRounded';
 		};
-		const showNet = kind !== 'bar' && needsNet(data, net);
+		const showNet = !percent && kind !== 'bar' && needsNet(data, net);
+		const shares = percentShares(data);
+		const plotted = percent ? shares : data;
+		const amountAt = (item: {
+			datasetIndex: number;
+			dataIndex: number;
+			parsed: { y: number | null };
+		}) => data.series[item.datasetIndex]?.data[item.dataIndex] ?? item.parsed.y ?? 0;
 
 		// The net line lives in its own stack group so the stacked y-scale never
 		// adds it to the account bands - it plots the true total.
@@ -397,7 +413,7 @@
 				]
 			: [];
 		const averageDataset =
-			average.length && kind === 'bar'
+			average.length && kind === 'bar' && !percent
 				? [rollingAverageDataset(average, chartTheme.ink, chartTheme.surface)]
 				: [];
 
@@ -405,7 +421,7 @@
 			type: kind === 'bar' ? 'bar' : 'line',
 			data: {
 				labels: data.dates,
-				datasets: data.series
+				datasets: plotted.series
 					.map((s, i) => ({
 						label: labelFor(s.key),
 						data: s.data,
@@ -465,12 +481,14 @@
 					y: {
 						stacked: !independent,
 						beginAtZero: true,
+						...(percent ? { max: 100 } : {}),
 						grid: { color: chartTheme.gridline, lineWidth: 1 },
 						border: { display: false },
 						ticks: {
 							color: chartTheme.mutedInk,
 							font: { size: 12 },
-							callback: (v) => moneyTick(Number(v))
+							callback: (v) =>
+								percent ? (hideAmounts ? '' : `${Number(v)}%`) : moneyTick(Number(v))
 						}
 					}
 				},
@@ -488,8 +506,7 @@
 					},
 					tooltip: {
 						filter: (item) =>
-							item.dataset.stack === 'average' ||
-							Math.round(Math.abs(item.parsed.y ?? 0) * 100) !== 0,
+							item.dataset.stack === 'average' || Math.round(Math.abs(amountAt(item)) * 100) !== 0,
 						usePointStyle: true,
 						backgroundColor: chartTheme.surface,
 						titleColor: chartTheme.ink,
@@ -514,7 +531,13 @@
 											: bucket === 'week'
 												? dayjs(start).add(6, 'day').format('YYYY-MM-DD')
 												: start;
-								return `${key ? labelFor(key, start, end) : item.dataset.label}: ${money(item.parsed.y ?? 0)}`;
+								const share = key && shares.series[item.datasetIndex]?.data[item.dataIndex];
+								// Amount and share ride together in either scale.
+								return `${key ? labelFor(key, start, end) : item.dataset.label}: ${money(amountAt(item))}${
+									typeof share === 'number' && !hideAmounts && !independent
+										? ` (${(Math.round(Math.abs(share) * 10) / 10).toLocaleString('en-US')}%)`
+										: ''
+								}`;
 							},
 							afterBody: (items) => {
 								const column = cashbackColumns[items[0]?.dataIndex];
@@ -535,8 +558,8 @@
 							footer: (items) => {
 								if (independent) return [];
 								// the Net row already IS the total - don't double-count it
-								const total = tooltipTotal(items);
 								const i = items[0]?.dataIndex ?? -1;
+								const total = percent ? (netTotals(data)[i] ?? 0) : tooltipTotal(items);
 								const missing = data.series
 									.filter((s) => s.data[i] === null && !hidden.includes(s.key))
 									.map((s) => labelFor(s.key));
@@ -550,7 +573,7 @@
 				}
 			},
 			plugins: [
-				...(cashback?.size ? [cashbackPlugin(chartTheme.ink, chartTheme.surface)] : []),
+				...(cashback?.size && !percent ? [cashbackPlugin(chartTheme.ink, chartTheme.surface)] : []),
 				markerPlugin(chartTheme)
 			]
 		});
@@ -581,6 +604,7 @@
 		void tickFormat;
 		void markers;
 		void cashback;
+		void percent;
 		render();
 	});
 </script>

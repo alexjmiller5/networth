@@ -201,6 +201,18 @@ protects the site and every API route.
   agree with Overview and survive refresh. Money axis ticks are compact
   with the sign first (`-$1.5k`, `$800`). Show every category;
   never aggregate the tail into an invented Other category.
+- The Amounts/Percent scale plots each bucket as signed shares of its absolute total
+  (`percentShares`), so mixed-sign stacks still add up to 100. Tooltips carry amount and
+  share in either scale; Overview tiles show a share bar in Percent. The net line, the
+  14-day average and cashback stripes are amount overlays and stay out of Percent.
+- Taxes only narrows flow views to the categories a tax definition names (`tax.ts`:
+  income, tax, refund and exclude ids, each covering its subtree, nearest listed
+  ancestor wins). The definition is owner data carried by a saved view's controls
+  (`taxLens`), never a literal here. With Yearly selected each year shows recorded taxes
+  less refunds over recorded taxable income, cash basis within the selected dates; the
+  rate is unavailable without taxable income or recorded taxes. Payroll withholding is
+  not in the ledgers (paychecks are net deposits), so it counts only once imported as
+  categorized rows.
 - The amount-concealment toggle masks money, native units, chart scale labels
   and tooltip values on this device. It preserves underlying data and chart
   geometry; it is not a redacted sharing/export boundary. Restore it before

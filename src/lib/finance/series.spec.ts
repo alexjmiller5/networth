@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	percentShares,
 	accumulate,
 	bucketize,
 	deriveBalances,
@@ -393,4 +394,21 @@ describe('yearly buckets', () => {
 			flowSeries(rows, '2026-01-01', '2026-06-30', 'year', (t) => t.category, 'spending')
 		).toEqual({ dates: ['2026-01-01'], series: [{ key: 'food', data: [20] }] });
 	});
+});
+
+it('turns each bucket into signed shares of its absolute total, keeping gaps', () => {
+	expect(
+		percentShares({
+			dates: ['2026-01-01', '2026-01-02', '2026-01-03'],
+			series: [
+				{ key: 'a', data: [30, 50, 0] },
+				{ key: 'b', data: [10, -50, 0] },
+				{ key: 'c', data: [null, null, null] }
+			]
+		}).series.map((s) => s.data)
+	).toEqual([
+		[75, 50, 0],
+		[25, -50, 0],
+		[null, null, null]
+	]);
 });
