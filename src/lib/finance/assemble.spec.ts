@@ -1415,4 +1415,37 @@ describe('split benefit purchases', () => {
 		});
 		expect(model.txns.some((x) => x.category)).toBe(false);
 	});
+
+	it('lets projected shares win over a stale parent category instead of failing the load', () => {
+		const ledger = {
+			source: 'bofa',
+			source_id: 't3',
+			account_id: 'chk',
+			date: '2026-02-01',
+			amount: -150,
+			category_id: 'rent'
+		};
+		const model = assemble({
+			...tables,
+			txns: {},
+			shares: [],
+			snapshot: {
+				finance_txns: [ledger],
+				finance_spending: [
+					{
+						kind: 'share',
+						source: 'bofa',
+						source_id: 't3',
+						share_id: 's1',
+						date: '2026-02-01',
+						amount: -50,
+						category_id: 'dining'
+					}
+				]
+			}
+		});
+		const parent = model.txns.find((t) => t.source_id === 't3');
+		expect(parent?.category).toBeUndefined();
+		expect(parent?.shares?.map((s) => s.category)).toEqual(['Dining']);
+	});
 });

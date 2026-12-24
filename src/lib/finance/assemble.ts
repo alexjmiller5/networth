@@ -384,7 +384,11 @@ export function assemble(t: EstateTables): Estate {
 				standalone: benefit,
 				...(benefit ? { benefitPaid: true } : {})
 			};
-			const category = categoryFor(o?.category_id, projected ? o?.category : undefined);
+			// A lagging hub can still show a parent's old category beside its shares: the shares win.
+			const category =
+				projected && shares.has(key)
+					? undefined
+					: categoryFor(o?.category_id, projected ? o?.category : undefined);
 			Object.assign(txn, categorized(category));
 			for (const field of ['name', 'payee', 'memo', 'bank_category'] as const)
 				if (r[field] != null) txn[field] = str(r[field]);
