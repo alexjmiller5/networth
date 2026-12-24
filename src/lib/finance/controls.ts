@@ -12,6 +12,10 @@ import {
 } from './trips';
 import {
 	matchesTransaction,
+	matchesGroup,
+	fieldValue,
+	LIST_FIELDS,
+	type FilterGroup,
 	TRANSACTION_FIELDS,
 	FILTER_OPERATORS,
 	type TransactionFilter
@@ -105,6 +109,8 @@ export interface Controls {
 	showAverage: boolean;
 	showMarkers: boolean;
 	txnFilter: TransactionFilter;
+	/** Further rules joined with txnFilter (the root group's first rule). */
+	txnRules: FilterGroup;
 	presentation: 'chart' | 'overview';
 	accountStatuses: ('open' | 'closed')[];
 	assetClassFilter: AssetClass[];
@@ -138,6 +144,27 @@ export interface Controls {
 }
 const record = (v: unknown): Record<string, unknown> =>
 	v !== null && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
+function restoreGroup(v: unknown, depth: number): FilterGroup {
+	const g = record(v);
+	const rules = Array.isArray(g.rules) ? g.rules : [];
+	return {
+		join: g.join === 'or' ? 'or' : 'and',
+		rules: rules.flatMap((r): FilterGroup['rules'] => {
+			const x = record(r);
+			if ('rules' in x) return depth < 3 ? [restoreGroup(x, depth + 1)] : [];
+			if (!Object.hasOwn(TRANSACTION_FIELDS, String(x.field))) return [];
+			if (!Object.hasOwn(FILTER_OPERATORS, String(x.operator))) return [];
+			return [
+				{
+					field: x.field as TransactionFilter['field'],
+					operator: x.operator as TransactionFilter['operator'],
+					value: typeof x.value === 'string' ? x.value : '',
+					values: strings(x.values)
+				}
+			];
+		})
+	};
+}
 const strings = (v: unknown): string[] =>
 	Array.isArray(v) && v.every((s) => typeof s === 'string') ? [...new Set(v)] : [];
 const parse = (raw: string | null): unknown => {
@@ -250,8 +277,10 @@ export function readControls(
 				Object.keys(FILTER_OPERATORS) as TransactionFilter['operator'][],
 				'contains'
 			),
-			value: typeof filter.value === 'string' ? filter.value : ''
+			value: typeof filter.value === 'string' ? filter.value : '',
+			values: strings(filter.values)
 		},
+		txnRules: restoreGroup(saved.txnRules, 0),
 		hideAmounts: saved.hideAmounts === true,
 		excludeParentSupport: saved.excludeParentSupport === true,
 		scale: choice(saved.scale, ['amount', 'percent'], 'amount'),
@@ -455,6 +484,38 @@ export function buildView(
 			: []
 	);
 	const taxLens = isFlow && state.taxOnly ? state.taxLens : null;
+	const filterCtx = {
+		accounts: new Map(accounts.map((a) => [a.id, a])),
+		categoryLineage: (name: string) => {
+			const c = tree.byName.get(name);
+			return c ? lineage(tree, c.id).map((x) => x.name) : [name];
+		}
+	};
+	// Rule value pickers list what the unfiltered flow ledger holds.
+	const filterValues: Record<string, string[]> = {};
+	const categoryDepth: Record<string, number> = {};
+	if (isFlow) {
+		const seen = Object.fromEntries(LIST_FIELDS.map((f) => [f, new Set<string>()]));
+		for (const t of flowPieces(txns))
+			for (const f of LIST_FIELDS) {
+				const v = fieldValue(t, f, filterCtx);
+				if (v != null && v !== '') seen[f].add(String(v));
+			}
+		for (const f of LIST_FIELDS) filterValues[f] = [...seen[f]].sort((a, b) => a.localeCompare(b));
+		// Categories list in catalog tree order, ancestors of used ones included.
+		const used = new Set([...seen.category].flatMap(filterCtx.categoryLineage));
+		const walk = (parent: string, depth: number): string[] =>
+			(tree.children.get(parent) ?? []).flatMap((c) => {
+				if (!used.has(c.name)) return [];
+				categoryDepth[c.name] = depth;
+				return [c.name, ...walk(c.id, depth + 1)];
+			});
+		const ordered = walk('', 0);
+		filterValues.category = [
+			...ordered,
+			...filterValues.category.filter((n) => !(n in categoryDepth))
+		];
+	}
 	// Filter owned pieces after splitting, never remove raw ledger balance effects.
 	if (isFlow)
 		txns = flowPieces(txns)
@@ -465,7 +526,11 @@ export function buildView(
 					!supportIds.has(tree.byName.get(t.category ?? '')?.id ?? '') &&
 					(!excludedCategory ||
 						!excludedCategoryIds.has(tree.byName.get(t.category ?? '')?.id ?? '')) &&
-					matchesTransaction(t, state.txnFilter)
+					matchesGroup(
+						t,
+						{ join: state.txnRules.join, rules: [state.txnFilter, ...state.txnRules.rules] },
+						filterCtx
+					)
 			)
 			.map((t) => ({ ...t, principal: undefined }));
 
@@ -797,6 +862,8 @@ export function buildView(
 		categoryExclusionUnavailable,
 		merchantNames,
 		categoryScopes,
+		filterValues,
+		categoryDepth,
 		excludedCategory,
 		tripReviews,
 		staleTripAssignments,

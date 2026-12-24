@@ -1127,7 +1127,13 @@
 				</Select.Content>
 			</Select.Root>
 
-			<TransactionFilter bind:filter={controls.txnFilter} disabled={!view.isFlow} />
+			<TransactionFilter
+				bind:filter={controls.txnFilter}
+				bind:rules={controls.txnRules}
+				values={view.filterValues}
+				depth={view.categoryDepth}
+				disabled={!view.isFlow}
+			/>
 
 			<Button
 				variant={controls.taxOnly && view.isFlow ? 'default' : 'outline'}

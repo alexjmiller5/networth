@@ -1697,3 +1697,106 @@ it('narrows flows to taxable income and taxes and reports the yearly rate', () =
 		buildView(rows, accounts, catalog, { ...s, measure: 'balances', groupBy: 'account' }).total
 	).toBe(1050);
 });
+
+it('rules cover every category and merchant combination, a category takes its subcategories, and rules persist', () => {
+	const rows = [
+		{
+			account_id: 'account-1',
+			date: max,
+			amount: -10,
+			category: 'Category 1',
+			merchant: 'Shop A',
+			merchantId: 'm-a'
+		},
+		{
+			account_id: 'account-1',
+			date: max,
+			amount: -20,
+			category: 'Category 1',
+			merchant: 'Shop B',
+			merchantId: 'm-b'
+		},
+		{ account_id: 'account-1', date: max, amount: -40, category: 'Category 1' },
+		{
+			account_id: 'account-1',
+			date: max,
+			amount: -80,
+			category: 'Category 2',
+			merchant: 'Shop A',
+			merchantId: 'm-a'
+		},
+		{
+			account_id: 'account-1',
+			date: '2025-06-01',
+			amount: -1,
+			category: 'Category 2',
+			merchant: 'Old',
+			merchantId: 'm-old'
+		}
+	];
+	const base: Parameters<typeof state>[0] = {
+		measure: 'activity',
+		flows: ['spending'],
+		groupBy: 'category',
+		activePreset: '',
+		dateStart: min,
+		dateEnd: max
+	};
+	const tree = [
+		...categories,
+		{
+			id: 'sub',
+			name: 'Sub 1',
+			kind: 'spending' as const,
+			icon: 'tabler:bolt',
+			sort: 15,
+			parentId: 'one'
+		}
+	];
+	rows[2] = { ...rows[2], category: 'Sub 1' };
+	const total = (rules: unknown[], join = 'and') =>
+		buildView(rows, accounts, tree, state({ ...base, txnRules: { join, rules } as never })).total;
+	const rule = (field: string, operator: string, values: string[] = []) => ({
+		field,
+		operator,
+		value: '',
+		values
+	});
+	const all = buildView(rows, accounts, tree, state(base));
+	expect(all.total).toBe(150);
+	expect(all.filterValues.merchant).toEqual(['Old', 'Shop A', 'Shop B']);
+	// Category options come in tree order with their depth, ancestors included.
+	expect(all.filterValues.category).toEqual(['Category 1', 'Sub 1', 'Category 2']);
+	expect(all.categoryDepth).toEqual({ 'Category 1': 0, 'Sub 1': 1, 'Category 2': 0 });
+	// A category takes its subcategories: whole Category 1 minus Shop B is 10 + 40.
+	expect(
+		total([rule('category', 'any', ['Category 1']), rule('merchant', 'none', ['Shop B'])])
+	).toBe(50);
+	expect(total([rule('category', 'none', ['Category 1'])])).toBe(80);
+	expect(total([rule('category', 'any', ['Sub 1'])])).toBe(40);
+	// Only unassigned merchants.
+	expect(total([rule('merchant', 'missing')])).toBe(40);
+	// Two merchants from two categories via an Or of groups.
+	const rules = state({
+		...base,
+		txnRules: {
+			join: 'or',
+			rules: [
+				{
+					join: 'and',
+					rules: [rule('category', 'any', ['Category 1']), rule('merchant', 'any', ['Shop B'])]
+				},
+				{
+					join: 'and',
+					rules: [rule('category', 'any', ['Category 2']), rule('merchant', 'any', ['Shop A'])]
+				}
+			]
+		} as never
+	});
+	expect(buildView(rows, accounts, tree, rules).total).toBe(100);
+	expect(restore(JSON.stringify(rules)).txnRules).toEqual(rules.txnRules);
+	// Bogus saved rules are dropped, not trusted.
+	expect(
+		restore(JSON.stringify({ txnRules: { join: 'x', rules: [{ field: 'nope' }, 4] } })).txnRules
+	).toEqual({ join: 'and', rules: [] });
+});
