@@ -41,7 +41,11 @@ protects the site and every API route.
   else the pulled `shares` row's), then the view's name; an unknown one leaves the row
   uncategorized, never an error. Omit the flag to roll back to table assembly.
   When adding a ledger update the Soma SQL view and verify gross and net parity.
-- The main graph's Transactions popover filters projected catalog context (ledger
+- The Filter control in the main control row builds Notion-style rules: a chip per
+  field (Category including its subcategories, Merchant, Account, Bank and the text
+  fields below) with is / is not / is empty operators, and an Advanced filter of
+  nested And/Or groups up to three levels. On Balances it shows disabled with a hint.
+- The same filter covers projected catalog context (ledger
   description, payee, memo, bank category, note, expense group, explicit review
   timestamp, source identity, dates and numeric details). Text contains/equality,
   numeric bounds and missing/present checks apply to owned flow pieces after
