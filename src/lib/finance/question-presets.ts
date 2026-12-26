@@ -173,7 +173,6 @@ export function applyQuestionPreset(preset: QuestionPreset, controls: Controls):
 		categoryNode: '',
 		excludedCategoryId: preset.options?.excludeCategoryId,
 		hidden: { ...controls.hidden, [preset.groupBy]: [] },
-		txnRules: { join: 'and', rules: [] },
 		txnFilter:
 			preset.review === 'unreviewed'
 				? { field: 'reviewed_at', operator: 'missing', value: '' }
@@ -197,8 +196,6 @@ export function questionIsActive(preset: QuestionPreset, controls: Controls): bo
 		controls.excludedCategoryId === preset.options?.excludeCategoryId &&
 		!controls.hidden[preset.groupBy]?.length &&
 		!controls.txnFilter.value &&
-		!controls.txnFilter.values?.length &&
-		!controls.txnRules.rules.length &&
 		(preset.review === 'unreviewed'
 			? controls.txnFilter.field === 'reviewed_at' && controls.txnFilter.operator === 'missing'
 			: !['present', 'missing'].includes(controls.txnFilter.operator))

@@ -41,19 +41,7 @@ protects the site and every API route.
   else the pulled `shares` row's), then the view's name; an unknown one leaves the row
   uncategorized, never an error. Omit the flag to roll back to table assembly.
   When adding a ledger update the Soma SQL view and verify gross and net parity.
-- The Filters button in the main control row (count badge, filled while rules are
-  active) opens the one filter builder (`TransactionFilter.svelte`): "Where" plus an
-  All (AND) / Any (OR) select, then one row per condition (field, operator, value,
-  remove) and nested "Group matches" blocks up to three levels below the top, each
-  with its own join, Add condition and Add group. The value control follows the field
-  and operator: a searchable checkbox list for list fields (Category indented by tree
-  depth and covering its subcategories), text for contains/equals, a number for
-  amounts, a Calendar in a Popover for dates (compared by calendar day), none for
-  Is empty / Is not empty. A footer line states the active filter in plain language.
-  `rootGroup` joins the single saved `txnFilter` rule with `txnRules` into that one
-  tree; any edit writes the whole tree to `txnRules`. On Balances the button shows
-  disabled with a hint.
-- The same filter covers projected catalog context (ledger
+- The main graph's Transactions popover filters projected catalog context (ledger
   description, payee, memo, bank category, note, expense group, explicit review
   timestamp, source identity, dates and numeric details). Text contains/equality,
   numeric bounds and missing/present checks apply to owned flow pieces after
