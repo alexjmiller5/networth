@@ -13,6 +13,7 @@ import {
 import {
 	matchesTransaction,
 	matchesGroup,
+	rootGroup,
 	fieldValue,
 	LIST_FIELDS,
 	type FilterGroup,
@@ -526,11 +527,7 @@ export function buildView(
 					!supportIds.has(tree.byName.get(t.category ?? '')?.id ?? '') &&
 					(!excludedCategory ||
 						!excludedCategoryIds.has(tree.byName.get(t.category ?? '')?.id ?? '')) &&
-					matchesGroup(
-						t,
-						{ join: state.txnRules.join, rules: [state.txnFilter, ...state.txnRules.rules] },
-						filterCtx
-					)
+					matchesGroup(t, rootGroup(state.txnFilter, state.txnRules), filterCtx)
 			)
 			.map((t) => ({ ...t, principal: undefined }));
 

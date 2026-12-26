@@ -70,6 +70,65 @@ export const LIST_FIELDS = [
 	'categoryKind',
 	'payee'
 ] as const;
+const NUMERIC_FIELDS = ['amount', 'qty', 'pps', 'rewards', 'points'];
+const DATE_FIELDS = ['date', 'posted_date', 'scraped_at', 'reviewed_at'];
+const isDate = (f: string) => DATE_FIELDS.includes(f);
+export type FieldKind = 'list' | 'number' | 'date' | 'text';
+export const fieldKind = (f: TransactionFilter['field']): FieldKind =>
+	(LIST_FIELDS as readonly string[]).includes(f)
+		? 'list'
+		: NUMERIC_FIELDS.includes(f)
+			? 'number'
+			: isDate(f)
+				? 'date'
+				: 'text';
+const KIND_OPERATORS: Record<FieldKind, TransactionFilter['operator'][]> = {
+	list: ['any', 'none', 'contains', 'missing', 'present'],
+	number: ['equals', 'min', 'max', 'missing', 'present'],
+	date: ['equals', 'min', 'max', 'missing', 'present'],
+	text: ['contains', 'equals', 'missing', 'present']
+};
+export const operatorsFor = (f: TransactionFilter['field']) => KIND_OPERATORS[fieldKind(f)];
+/** Operator wording for a field: dates read as days, not thresholds. */
+export const operatorLabel = (f: TransactionFilter['field'], op: TransactionFilter['operator']) =>
+	(isDate(f) && { equals: 'Is', min: 'On or after', max: 'On or before' }[op as string]) ||
+	FILTER_OPERATORS[op];
+/** Which value control a rule takes; a saved operator outside its field's list keeps a text box. */
+export function valueKind(r: TransactionFilter): 'none' | 'list' | 'number' | 'date' | 'text' {
+	if (r.operator === 'missing' || r.operator === 'present') return 'none';
+	if (r.operator === 'any' || r.operator === 'none') return 'list';
+	const kind = fieldKind(r.field);
+	return r.operator === 'contains' || kind === 'list' ? 'text' : kind;
+}
+export const freshRule = (field: TransactionFilter['field'] = 'category'): TransactionFilter => ({
+	field,
+	operator: operatorsFor(field)[0],
+	value: '',
+	values: []
+});
+/** The whole filter as one group: the single saved rule, when it constrains, leads the rules. */
+export const rootGroup = (filter: TransactionFilter, rules: FilterGroup): FilterGroup => ({
+	join: rules.join,
+	rules: ruleActive(filter) ? [filter, ...rules.rules] : rules.rules
+});
+export const countRules = (g: FilterGroup): number =>
+	g.rules.reduce((n, r) => n + (isGroup(r) ? countRules(r) : +ruleActive(r)), 0);
+/** One plain-language line for the active rules; nested groups are parenthesized. */
+export function describeGroup(g: FilterGroup, nested = false): string {
+	const parts = g.rules.filter(ruleActive).map((r) => {
+		if (isGroup(r)) return describeGroup(r, true);
+		const op = operatorLabel(r.field, r.operator).toLocaleLowerCase();
+		const value =
+			r.operator === 'any' || r.operator === 'none'
+				? r.values!.join(', ').replace(/, ([^,]*)$/, ' or $1')
+				: r.value;
+		return [TRANSACTION_FIELDS[r.field], op, valueKind(r) === 'none' ? '' : value]
+			.filter(Boolean)
+			.join(' ');
+	});
+	const text = parts.join(g.join === 'or' ? ' or ' : ' and ');
+	return nested && parts.length > 1 ? `(${text})` : text;
+}
 export type FilterContext = {
 	accounts?: Map<string, Account>;
 	/** Root-first names from a category's top-level ancestor down to itself. */
@@ -121,7 +180,9 @@ export function matchesTransaction(
 	}
 	if (!filter.value.trim()) return true;
 	if (missing) return false;
+	const day = isDate(filter.field) ? String(value).slice(0, 10) : null;
 	if (filter.operator === 'min' || filter.operator === 'max') {
+		if (day) return filter.operator === 'min' ? day >= filter.value : day <= filter.value;
 		const threshold = Number(filter.value);
 		return (
 			typeof value === 'number' &&
@@ -133,5 +194,7 @@ export function matchesTransaction(
 		return Number.isFinite(Number(filter.value)) && value === Number(filter.value);
 	const actual = String(value).toLocaleLowerCase();
 	const wanted = filter.value.toLocaleLowerCase();
-	return filter.operator === 'equals' ? actual === wanted : actual.includes(wanted);
+	return filter.operator === 'equals'
+		? actual === wanted || day === wanted
+		: actual.includes(wanted);
 }
