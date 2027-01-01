@@ -14,9 +14,9 @@ jobs:
     env:
       OP_SERVICE_ACCOUNT_TOKEN: ${{ secrets.OP_SERVICE_ACCOUNT_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - uses: 1Password/install-cli-action@v4
@@ -24,7 +24,7 @@ jobs:
       # to provision/verify the vault + items, and names are its input (an ID can't name
       # a vault that doesn't exist yet). The ONE exception to the IDs-over-names rule -
       # do NOT convert these to IDs. See global AGENTS.md. Renamed an item? Update here.
-      - uses: 1password/load-secrets-action@v2
+      - uses: 1password/load-secrets-action@v5
         with:
           export-env: true
         env:
