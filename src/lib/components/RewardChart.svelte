@@ -1,9 +1,9 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import BalanceChart from '$lib/components/BalanceChart.svelte';
-	import { Button } from '$lib/components/ui/button';
-	import * as Select from '$lib/components/ui/select';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
+	import BalanceChart from '#lib/components/BalanceChart.svelte';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
 	import IconCoin from '@tabler/icons-svelte/icons/coin';
 	import IconWallet from '@tabler/icons-svelte/icons/wallet';
 	import IconActivity from '@tabler/icons-svelte/icons/activity';
@@ -20,18 +20,22 @@
 	import IconPercentage from '@tabler/icons-svelte/icons/percentage';
 	import IconFileInvoice from '@tabler/icons-svelte/icons/file-invoice';
 
-	import { rewardBalanceChart } from '$lib/finance/reward-balances';
-	import type { Rewards } from '$lib/finance/rewards';
+	import { rewardBalanceChart } from '#lib/finance/reward-balances.ts';
+	import type { Rewards } from '#lib/finance/rewards.ts';
 	import {
 		cashRewardRate,
 		cashRewardSeries,
 		type CashRewardEntry
-	} from '$lib/finance/cash-rewards';
-	import { type PurchaseCashback } from '$lib/finance/cashback';
-	import { rewardSeries, REWARD_SERIES } from '$lib/finance/reward-activity';
-	import { REWARD_MEASURES, type RewardMeasure, type RewardFilters } from '$lib/finance/controls';
-	import { formatMoney, formatMoneyTick } from '$lib/finance/display';
-	import type { Bucket } from '$lib/finance/series';
+	} from '#lib/finance/cash-rewards.ts';
+	import { type PurchaseCashback } from '#lib/finance/cashback.ts';
+	import { rewardSeries, REWARD_SERIES } from '#lib/finance/reward-activity.ts';
+	import {
+		REWARD_MEASURES,
+		type RewardMeasure,
+		type RewardFilters
+	} from '#lib/finance/controls.ts';
+	import { formatMoney, formatMoneyTick } from '#lib/finance/display.ts';
+	import type { Bucket } from '#lib/finance/series.ts';
 
 	let {
 		data,
@@ -325,14 +329,18 @@
 								checked={cashAccounts.some((unit) => unit.key === account.key)}
 								closeOnSelect={false}
 								onCheckedChange={() => toggleCashAccount(account.key)}
-								>{account.label}</DropdownMenu.CheckboxItem
 							>
+								{account.label}
+							</DropdownMenu.CheckboxItem>
 						{/each}
 						{#if filters.cashAccounts}<DropdownMenu.Item
-								onclick={() => (filters.cashAccounts = null)}>Show all</DropdownMenu.Item
-							>{/if}
-						{#if !cashUnits.length}<DropdownMenu.Label>No cash rewards accounts</DropdownMenu.Label
-							>{/if}
+								onclick={() => (filters.cashAccounts = null)}
+							>
+								Show all
+							</DropdownMenu.Item>{/if}
+						{#if !cashUnits.length}<DropdownMenu.Label>
+								No cash rewards accounts
+							</DropdownMenu.Label>{/if}
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>
 			{:else if measure !== 'balances'}
@@ -342,9 +350,9 @@
 					onValueChange={(v) => (filters.component = v)}
 				>
 					<Select.Trigger class="min-h-9 max-w-full" aria-label="Program">
-						<IconCoin size={16} class="text-muted-foreground" /><span class="truncate"
-							>{selected.label}</span
-						>
+						<IconCoin size={16} class="text-muted-foreground" /><span class="truncate">
+							{selected.label}
+						</span>
 					</Select.Trigger>
 					<Select.Content class="max-h-80">
 						{#each units as unit (unit.key)}<Select.Item
@@ -421,9 +429,9 @@
 							</DropdownMenu.CheckboxItem>
 						{/each}
 						{#if balanceHidden.length}
-							<DropdownMenu.Item onclick={() => (filters.hidden.balances = [])}
-								>Show all</DropdownMenu.Item
-							>
+							<DropdownMenu.Item onclick={() => (filters.hidden.balances = [])}>
+								Show all
+							</DropdownMenu.Item>
 						{/if}
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>
@@ -459,14 +467,16 @@
 									// Hiding everything would blank the chart: snap back to all.
 									filters.hidden[measure] =
 										measure !== 'purchases' && next.length >= legendKeys.length ? [] : next;
-								}}><Icon size={16} class="mr-1.5" />{LABELS[key]}</DropdownMenu.CheckboxItem
+								}}
 							>
+								<Icon size={16} class="mr-1.5" />{LABELS[key]}
+							</DropdownMenu.CheckboxItem>
 						{/each}
 						{#if filters.hidden[measure].length}
 							<DropdownMenu.Separator />
-							<DropdownMenu.Item onclick={() => (filters.hidden[measure] = [])}
-								>Show all</DropdownMenu.Item
-							>
+							<DropdownMenu.Item onclick={() => (filters.hidden[measure] = [])}>
+								Show all
+							</DropdownMenu.Item>
 						{/if}
 					</DropdownMenu.Content>
 				</DropdownMenu.Root>

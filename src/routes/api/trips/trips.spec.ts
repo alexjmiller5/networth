@@ -1,10 +1,13 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { GET } from './+server';
-import { fakeHub } from '$lib/server/fake-hub';
+import { fakeHub } from '#lib/server/fake-hub.ts';
+import { bind } from '#lib/server/__mocks__/bindings.ts';
+
+vi.mock('#lib/server/bindings.ts');
 const event = (fetch: typeof globalThis.fetch) =>
 	({
 		fetch,
-		platform: { env: { SOMA_HUB_URL: 'https://hub.test', SOMA_HUB_TOKEN: 'synthetic-only' } }
+		...bind({ SOMA_HUB_URL: 'https://hub.test', SOMA_HUB_TOKEN: 'synthetic-only' })
 	}) as never;
 it('projects current Soma trip dates and settlements without reading an archive', async () => {
 	const hub = fakeHub({

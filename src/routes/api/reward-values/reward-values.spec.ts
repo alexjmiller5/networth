@@ -1,13 +1,16 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { GET, PUT } from './+server';
-import { sqliteD1 } from '$lib/server/sqlite-d1';
+import { sqliteD1 } from '#lib/server/sqlite-d1.ts';
+import { bind } from '#lib/server/__mocks__/bindings.ts';
+
+vi.mock('#lib/server/bindings.ts');
 type Event = Parameters<typeof PUT>[0];
 const origin = 'https://networth.example';
 function setup() {
 	const { db } = sqliteD1('migrations/0002_reward_values.sql');
 	const call = (handler: typeof PUT, body?: unknown, headers: Record<string, string> = {}) =>
 		handler({
-			platform: { env: { MARKERS_DB: db } },
+			...bind({ MARKERS_DB: db }),
 			url: new URL(`${origin}/api/reward-values`),
 			request: new Request(`${origin}/api/reward-values`, {
 				method: body === undefined ? 'GET' : 'PUT',

@@ -1,19 +1,20 @@
-import { json, type RequestHandler } from '@sveltejs/kit';
-import { readRewardValues, type RewardValue } from '$lib/server/rewards';
+import { env } from '#lib/server/bindings.ts';
+import { type RequestHandler } from '@sveltejs/kit';
+import { readRewardValues, type RewardValue } from '#lib/server/rewards.ts';
 
 // Owner-entered dollars per native unit. Networth's own store; never a provider fact or Soma.
 const headers = { 'cache-control': 'private, no-store' };
-const failure = (status: number, error: string) => json({ error }, { status, headers });
+const failure = (status: number, error: string) => Response.json({ error }, { status, headers });
 const unavailable = () => failure(503, 'Program values are unavailable. Try again later.');
 const columns = 'program_id, value_per_unit, revision';
 const DECIMAL = /^(0|[1-9]\d{0,11})(\.\d{0,11}[1-9])?$/;
 
-export const GET: RequestHandler = async ({ platform }) => {
-	const { values, unavailable: missing } = await readRewardValues(platform?.env.MARKERS_DB);
-	return missing ? unavailable() : json({ values }, { headers });
+export const GET: RequestHandler = async () => {
+	const { values, unavailable: missing } = await readRewardValues(env.MARKERS_DB);
+	return missing ? unavailable() : Response.json({ values }, { headers });
 };
 
-export const PUT: RequestHandler = async ({ platform, request, url }) => {
+export const PUT: RequestHandler = async ({ request, url }) => {
 	if (request.headers.get('origin') !== url.origin)
 		return failure(403, 'This request must come from the dashboard.');
 	if (request.headers.get('content-type')?.split(';')[0] !== 'application/json')
@@ -40,7 +41,7 @@ export const PUT: RequestHandler = async ({ platform, request, url }) => {
 			400,
 			'Provide a program, a nonnegative decimal value (or null) and its revision.'
 		);
-	const db = platform?.env.MARKERS_DB;
+	const db = env.MARKERS_DB;
 	if (!db) return unavailable();
 	const conflict = () =>
 		failure(409, 'This value changed on another device. Reload rewards before saving again.');
@@ -66,7 +67,7 @@ export const PUT: RequestHandler = async ({ platform, request, url }) => {
 						)
 						.bind(value_per_unit, program_id, revision as number)
 						.first<RewardValue>();
-		return row ? json(row, { headers }) : conflict();
+		return row ? Response.json(row, { headers }) : conflict();
 	} catch {
 		return unavailable();
 	}

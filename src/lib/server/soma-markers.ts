@@ -1,4 +1,4 @@
-import { parseMarker, type Marker, type MarkerInput } from '$lib/finance/markers';
+import { parseMarker, type Marker, type MarkerInput } from '#lib/finance/markers.ts';
 
 const table = 'networth_markers';
 const columns = ['id', 'date', 'end', 'title', 'deleted_at', 'updated_at', 'hub_at'];

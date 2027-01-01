@@ -1,7 +1,7 @@
 // Worker entry: SvelteKit serves every request. The daily cron runs the same
 // owner-facing price refresh route in-process, so it never passes the Access edge,
 // after resetting the estate cache's cursors.
-import app from './.svelte-kit/cloudflare/_worker.js';
+import app from './.svelte-kit/cloudflare/worker/index.js';
 
 const ORIGIN = 'https://networth.invalid';
 

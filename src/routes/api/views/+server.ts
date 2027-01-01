@@ -1,14 +1,14 @@
-import { json } from '@sveltejs/kit';
+import { env } from '#lib/server/bindings.ts';
 import type { RequestHandler } from './$types';
-import { estateSource, readEstate } from '$lib/server/estate';
-import { parseQuestionPreset } from '$lib/finance/question-presets';
-import { readControls, setMeasure } from '$lib/finance/controls';
-import { isDate } from '$lib/finance/presets';
-import type { SharedView } from '$lib/finance/saved-views';
+import { estateSource, readEstate } from '#lib/server/estate.ts';
+import { parseQuestionPreset } from '#lib/finance/question-presets.ts';
+import { readControls, setMeasure } from '#lib/finance/controls.ts';
+import { isDate } from '#lib/finance/presets.ts';
+import type { SharedView } from '#lib/finance/saved-views.ts';
 
 const table = 'networth_presets';
 const reply = (data: unknown, status = 200) =>
-	json(data, { status, headers: { 'cache-control': 'private, no-store' } });
+	Response.json(data, { status, headers: { 'cache-control': 'private, no-store' } });
 const unavailable = () => reply({ message: 'Saved views are unavailable. Try again.' }, 503);
 const conflict = () =>
 	reply({ message: 'This view changed on another device. Reopen it before saving.' }, 409);
@@ -82,7 +82,7 @@ export const GET: RequestHandler = async (event) => {
 	}
 };
 const mutate: RequestHandler = async (event) => {
-	const { request, url, platform } = event;
+	const { request, url } = event;
 	if (request.headers.get('origin') !== url.origin) return reply({}, 403);
 	if (request.headers.get('content-type')?.split(';')[0] !== 'application/json')
 		return reply({}, 415);
@@ -100,8 +100,8 @@ const mutate: RequestHandler = async (event) => {
 	)
 		return reply({}, 400);
 	const { id, revision } = body;
-	const token = platform?.env.SOMA_VIEW_HUB_TOKEN;
-	const hub = platform?.env.SOMA_HUB_URL;
+	const token = env.SOMA_VIEW_HUB_TOKEN;
+	const hub = env.SOMA_HUB_URL;
 	if (!token || !hub?.startsWith('https://')) return unavailable();
 	try {
 		const views = await list(event);

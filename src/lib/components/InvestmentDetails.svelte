@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
-	import { Button } from '$lib/components/ui/button';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import IconEye from '@tabler/icons-svelte/icons/eye';
 	import IconEyeOff from '@tabler/icons-svelte/icons/eye-off';
 	import IconRefresh from '@tabler/icons-svelte/icons/refresh';
-	import { loadInvestments, type InvestmentDetailsData } from '$lib/finance/investments-data';
+	import { loadInvestments, type InvestmentDetailsData } from '#lib/finance/investments-data.ts';
 	import {
 		INVESTMENT_METRICS,
 		type InvestmentObservation,
 		type InvestmentGroup
-	} from '$lib/finance/investments';
+	} from '#lib/finance/investments.ts';
 	let {
 		data,
 		hideAmounts,
@@ -77,9 +77,10 @@
 					class="min-h-11"
 					aria-pressed={hideAmounts}
 					onclick={toggleAmounts}
-					>{#if hideAmounts}<IconEye size={16} />Show amounts{:else}<IconEyeOff size={16} />Hide
-						amounts{/if}</Button
 				>
+					{#if hideAmounts}<IconEye size={16} />Show amounts{:else}<IconEyeOff size={16} />Hide
+						amounts{/if}
+				</Button>
 			{/if}
 			<Button
 				variant="outline"
@@ -87,8 +88,9 @@
 				disabled={loading}
 				aria-label="Reload investment observations"
 				onclick={() => refresh()}
-				><IconRefresh size={16} />{loading ? 'Reloading' : 'Reload'}</Button
 			>
+				<IconRefresh size={16} />{loading ? 'Reloading' : 'Reload'}
+			</Button>
 		</div>
 	</header>
 	{@render priceSources?.()}
@@ -154,9 +156,9 @@
 						No eligible current observations. Future source dates never value an earlier view.
 					</p>{/if}
 				<details class="mt-5 border-t pt-3">
-					<summary class="min-h-11 cursor-pointer text-sm font-medium"
-						>Source history ({instrument.observations.length})</summary
-					>
+					<summary class="min-h-11 cursor-pointer text-sm font-medium">
+						Source history ({instrument.observations.length})
+					</summary>
 					<div class="flex flex-col divide-y">
 						{#each instrument.observations as row, index (`${row.id}:${index}`)}<div
 								class="min-w-0 py-3"

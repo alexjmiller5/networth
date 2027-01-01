@@ -1,41 +1,41 @@
-import { beforeEach, afterEach, describe, expect, it } from 'vitest';
+import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest';
 import { DatabaseSync } from 'node:sqlite';
 import { readFileSync } from 'node:fs';
 import { GET, POST, PUT, DELETE } from './+server';
-import type { Marker } from '$lib/finance/markers';
+import type { Marker } from '#lib/finance/markers.ts';
+import { bind } from '#lib/server/__mocks__/bindings.ts';
+
+vi.mock('#lib/server/bindings.ts');
 const read = async <T>(response: Response): Promise<T> => (await response.json()) as T;
 
 let sqlite: DatabaseSync;
-let platform: App.Platform;
 beforeEach(() => {
 	sqlite = new DatabaseSync(':memory:');
 	sqlite.exec(readFileSync('migrations/0001_markers.sql', 'utf8'));
-	platform = {
-		env: {
-			MARKERS_DB: {
-				prepare(sql: string) {
-					const statement = sqlite.prepare(sql);
-					const bound = (values: (string | number | null)[]) => ({
-						async first() {
-							return statement.get(...values) ?? null;
-						},
-						async all() {
-							return { results: statement.all(...values) };
-						},
-						async run() {
-							return { meta: { changes: statement.run(...values).changes } };
-						}
-					});
-					return {
-						...bound([]),
-						bind(...values: (string | number | null)[]) {
-							return bound(values);
-						}
-					};
-				}
+	bind({
+		MARKERS_DB: {
+			prepare(sql: string) {
+				const statement = sqlite.prepare(sql);
+				const bound = (values: (string | number | null)[]) => ({
+					async first() {
+						return statement.get(...values) ?? null;
+					},
+					async all() {
+						return { results: statement.all(...values) };
+					},
+					async run() {
+						return { meta: { changes: statement.run(...values).changes } };
+					}
+				});
+				return {
+					...bound([]),
+					bind(...values: (string | number | null)[]) {
+						return bound(values);
+					}
+				};
 			}
 		}
-	} as unknown as App.Platform;
+	});
 });
 afterEach(() => sqlite.close());
 const input = {
@@ -46,7 +46,6 @@ const input = {
 };
 const event = (method: string, body?: unknown, origin = 'https://dashboard.example') =>
 	({
-		platform,
 		url: new URL('https://dashboard.example/api/markers'),
 		request: new Request('https://dashboard.example/api/markers', {
 			method,
@@ -118,7 +117,8 @@ describe('owned marker API', () => {
 		);
 	});
 	it('fails closed without its own database', async () => {
-		expect((await GET({ ...event('GET'), platform: undefined })).status).toBe(503);
+		bind({});
+		expect((await GET(event('GET'))).status).toBe(503);
 	});
 	it('rejects foreign origin mutations and invalid data before any row is written', async () => {
 		expect((await POST(event('POST', input, 'https://foreign.example'))).status).toBe(403);

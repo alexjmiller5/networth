@@ -1,10 +1,13 @@
 import { expect, it, vi } from 'vitest';
 import { GET } from './+server';
-import { fakeHub } from '$lib/server/fake-hub';
+import { fakeHub } from '#lib/server/fake-hub.ts';
+import { bind } from '#lib/server/__mocks__/bindings.ts';
+
+vi.mock('#lib/server/bindings.ts');
 const event = (fetch: typeof globalThis.fetch) =>
 	({
 		fetch,
-		platform: { env: { SOMA_HUB_URL: 'https://hub.example', SOMA_HUB_TOKEN: 'synthetic' } }
+		...bind({ SOMA_HUB_URL: 'https://hub.example', SOMA_HUB_TOKEN: 'synthetic' })
 	}) as unknown as Parameters<typeof GET>[0];
 it('preserves legacy snapshots when typed tables are not yet available', async () => {
 	const hub = fakeHub({

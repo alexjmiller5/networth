@@ -1,10 +1,11 @@
-import { json, type RequestHandler } from '@sveltejs/kit';
-import { readMappings, type StoredMapping } from '$lib/server/prices';
+import { env } from '#lib/server/bindings.ts';
+import { type RequestHandler } from '@sveltejs/kit';
+import { readMappings, type StoredMapping } from '#lib/server/prices.ts';
 
 // Owner-entered price sources: which provider series values each ledger security.
 // Networth's own data (PRICES_DB), never source code or Soma.
 const headers = { 'cache-control': 'private, no-store' };
-const failure = (status: number, error: string) => json({ error }, { status, headers });
+const failure = (status: number, error: string) => Response.json({ error }, { status, headers });
 const unavailable = () => failure(503, 'Price sources are unavailable. Try again later.');
 const PROVIDERS = ['tiingo', 'fidelity', 'alphavantage', 'netbenefits'];
 const ID = /^[^\s\u0000-\u001f][^\u0000-\u001f]{0,99}$/;
@@ -15,11 +16,11 @@ const SYMBOL = {
 };
 const columns = 'account_id, security_id, provider, symbol, currency, revision';
 
-export const GET: RequestHandler = async ({ platform }) => {
-	const db = platform?.env.PRICES_DB;
+export const GET: RequestHandler = async () => {
+	const db = env.PRICES_DB;
 	if (!db) return unavailable();
 	try {
-		return json({ mappings: await readMappings(db) }, { headers });
+		return Response.json({ mappings: await readMappings(db) }, { headers });
 	} catch {
 		return unavailable();
 	}
@@ -43,7 +44,7 @@ async function body(request: Request, url: URL) {
 }
 const revisionOk = (r: unknown) => r === null || (Number.isSafeInteger(r) && (r as number) >= 1);
 
-export const PUT: RequestHandler = async ({ platform, request, url }) => {
+export const PUT: RequestHandler = async ({ request, url }) => {
 	const input = await body(request, url);
 	if (input instanceof Response) return input;
 	const { account_id, security_id, provider, symbol, revision, ...rest } = input;
@@ -64,7 +65,7 @@ export const PUT: RequestHandler = async ({ platform, request, url }) => {
 			400,
 			'Provide an account, the ledger security, a provider, its symbol (none for NetBenefits) and the revision.'
 		);
-	const db = platform?.env.PRICES_DB;
+	const db = env.PRICES_DB;
 	if (!db) return unavailable();
 	try {
 		const row =
@@ -90,14 +91,14 @@ export const PUT: RequestHandler = async ({ platform, request, url }) => {
 						)
 						.first<StoredMapping>();
 		return row
-			? json(row, { headers })
+			? Response.json(row, { headers })
 			: failure(409, 'This price source changed elsewhere. Reload before saving again.');
 	} catch {
 		return unavailable();
 	}
 };
 
-export const DELETE: RequestHandler = async ({ platform, request, url }) => {
+export const DELETE: RequestHandler = async ({ request, url }) => {
 	const input = await body(request, url);
 	if (input instanceof Response) return input;
 	const { account_id, security_id, revision, ...rest } = input;
@@ -108,7 +109,7 @@ export const DELETE: RequestHandler = async ({ platform, request, url }) => {
 		!Number.isSafeInteger(revision)
 	)
 		return failure(400, 'Provide the account, ledger security and revision.');
-	const db = platform?.env.PRICES_DB;
+	const db = env.PRICES_DB;
 	if (!db) return unavailable();
 	try {
 		const { meta } = await db

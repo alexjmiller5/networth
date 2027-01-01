@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-vi.mock('$service-worker', () => ({ build: ['/app.js'], files: ['/icon.png'], version: 'next' }));
+vi.mock('$app/env', () => ({ version: 'next' }));
+vi.mock('$app/manifest', () => ({
+	immutable: [{ path: 'app.js' }],
+	assets: [{ path: 'icon.png' }]
+}));
 const handlers = new Map<string, (event: any) => void>();
 const stored = new Map<string, Response>();
 const deleted: string[] = [];

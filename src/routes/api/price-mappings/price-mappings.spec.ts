@@ -1,6 +1,9 @@
-import { describe, expect, it } from 'vitest';
-import { sqliteD1 } from '$lib/server/sqlite-d1';
+import { describe, expect, it, vi } from 'vitest';
+import { sqliteD1 } from '#lib/server/sqlite-d1.ts';
 import { DELETE, GET, PUT } from './+server';
+import { bind } from '#lib/server/__mocks__/bindings.ts';
+
+vi.mock('#lib/server/bindings.ts');
 
 const origin = 'https://networth.example';
 function call(handler: typeof PUT, db: D1Database | undefined, body?: unknown, from = origin) {
@@ -12,7 +15,7 @@ function call(handler: typeof PUT, db: D1Database | undefined, body?: unknown, f
 	return handler({
 		request,
 		url: new URL(request.url),
-		platform: { env: { PRICES_DB: db } }
+		...bind({ PRICES_DB: db })
 	} as unknown as Parameters<typeof PUT>[0]);
 }
 const mapping = { account_id: 'b', security_id: 'VUG', provider: 'tiingo', symbol: 'VUG' };
@@ -30,7 +33,7 @@ describe('price sources', () => {
 			revision: 2
 		});
 		expect((await call(PUT, db, { ...mapping, revision: 1 })).status).toBe(409);
-		const listed = await GET({ platform: { env: { PRICES_DB: db } } } as never);
+		const listed = await GET({ ...bind({ PRICES_DB: db }) } as never);
 		expect(((await listed.json()) as { mappings: unknown[] }).mappings).toHaveLength(1);
 		expect(
 			(await call(DELETE, db, { account_id: 'b', security_id: 'VUG', revision: 1 })).status

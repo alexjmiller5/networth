@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import { sqliteD1 } from '$lib/server/sqlite-d1';
+import { sqliteD1 } from '#lib/server/sqlite-d1.ts';
 import { POST } from './+server';
+import { bind } from '#lib/server/__mocks__/bindings.ts';
+
+vi.mock('#lib/server/bindings.ts');
 
 const origin = 'https://networth.example';
 const post = (env: Record<string, unknown>, from = origin) => {
@@ -11,7 +14,7 @@ const post = (env: Record<string, unknown>, from = origin) => {
 	return POST({
 		request,
 		url: new URL(request.url),
-		platform: { env }
+		...bind(env)
 	} as unknown as Parameters<typeof POST>[0]);
 };
 

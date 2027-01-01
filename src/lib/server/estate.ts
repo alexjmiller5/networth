@@ -4,8 +4,9 @@
 // cursors live in Networth's own ESTATE_CACHE_DB, so a quiet load is one hub
 // request. The cache is disposable: without it, or when it fails, every read
 // is a full pull, never stale or partial data.
-import { env as privateEnv } from '$env/dynamic/private';
-import { BENEFIT_METRICS } from '$lib/finance/benefits';
+import * as privateEnv from '$app/env/private';
+import { env as bindings } from '#lib/server/bindings.ts';
+import { BENEFIT_METRICS } from '#lib/finance/benefits.ts';
 import { pullTables } from './table-pull.js';
 
 export type HubRow = Record<string, unknown>;
@@ -306,11 +307,8 @@ export interface EstateSource {
 }
 
 /** The configured hub and this server's own token, or null when either is missing. */
-export function estateSource(event: {
-	platform?: App.Platform;
-	fetch: typeof fetch;
-}): EstateSource | null {
-	const env = { ...privateEnv, ...event.platform?.env } as {
+export function estateSource(event: { fetch: typeof fetch }): EstateSource | null {
+	const env = { ...privateEnv, ...bindings } as {
 		SOMA_HUB_URL?: string;
 		SOMA_HUB_TOKEN?: string;
 		ESTATE_CACHE_DB?: D1Database;

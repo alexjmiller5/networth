@@ -1,12 +1,15 @@
 import { expect, it, vi } from 'vitest';
 import { GET } from './+server';
-import type { Investments } from '$lib/finance/investments';
-import { fakeHub } from '$lib/server/fake-hub';
+import type { Investments } from '#lib/finance/investments.ts';
+import { fakeHub } from '#lib/server/fake-hub.ts';
+import { bind } from '#lib/server/__mocks__/bindings.ts';
+
+vi.mock('#lib/server/bindings.ts');
 const environment = { SOMA_HUB_URL: 'https://hub.example', SOMA_HUB_TOKEN: 'synthetic-token' };
 const event = (fetch: typeof globalThis.fetch, env = environment) =>
 	({
 		fetch,
-		platform: { env },
+		...bind(env),
 		url: new URL('https://site.example/api/investments')
 	}) as unknown as Parameters<typeof GET>[0];
 const instrument = {

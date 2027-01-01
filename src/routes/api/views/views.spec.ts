@@ -1,7 +1,10 @@
 import { it, expect, vi } from 'vitest';
-import { fakeHub, at } from '$lib/server/fake-hub';
-import { readControls } from '$lib/finance/controls';
+import { fakeHub, at } from '#lib/server/fake-hub.ts';
+import { readControls } from '#lib/finance/controls.ts';
 import { GET, POST, PUT, DELETE } from './+server';
+import { bind, env } from '#lib/server/__mocks__/bindings.ts';
+
+vi.mock('#lib/server/bindings.ts');
 const id = 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa';
 const revision = { updated_at: at(1), hub_at: at(1) };
 const preset = {
@@ -27,13 +30,11 @@ function event(method: string, data: unknown = body, rows = [preset], status = 2
 	const url = new URL('https://app.test/api/views');
 	const args = {
 		url,
-		platform: {
-			env: {
-				SOMA_HUB_URL: 'https://hub.test',
-				SOMA_HUB_TOKEN: 'reader',
-				SOMA_VIEW_HUB_TOKEN: 'editor'
-			}
-		},
+		...bind({
+			SOMA_HUB_URL: 'https://hub.test',
+			SOMA_HUB_TOKEN: 'reader',
+			SOMA_VIEW_HUB_TOKEN: 'editor'
+		}),
 		request: new Request(url, {
 			method,
 			headers: { origin: url.origin, 'content-type': 'application/json' },
@@ -103,7 +104,7 @@ it('refuses cross-origin edits and missing credentials without sending a write',
 	for (const missing of [true, false]) {
 		const { args, write } = event('PUT', { ...body, revision });
 		const request = args as Parameters<typeof PUT>[0];
-		if (missing) request.platform!.env.SOMA_VIEW_HUB_TOKEN = '';
+		if (missing) env.SOMA_VIEW_HUB_TOKEN = '';
 		else request.request.headers.set('origin', 'https://another.example');
 		expect((await PUT(args)).status).toBe(missing ? 503 : 403);
 		expect(write).not.toHaveBeenCalled();

@@ -260,6 +260,9 @@ protects the site and every API route.
 - `wrangler.jsonc` deploys `worker.js`, which wraps the SvelteKit Worker (the adapter
   writes it per `svelte.wrangler.jsonc`) with the cron handler; the cron calls the
   refresh route in-process, so it never crosses Cloudflare Access.
+  The adapter also points wrangler at its own output
+  through `.wrangler/deploy/config.json`, which would deploy without the cron;
+  `bun run build` removes that file, so always build with it, not bare `vite build`.
 - Interactive markers default to the project's `MARKERS_DB` D1 binding.
   `SOMA_MARKER_BACKEND=soma` selects the Soma adapter, using Networth's
   `SOMA_MARKER_HUB_TOKEN` and standard Soma edit history. Activate it only
@@ -283,11 +286,19 @@ protects the site and every API route.
   server routes (`+page.server.ts`, `src/routes/api/*/+server.ts`) — it all
   compiles into the one Worker. Do not create a separate backend for form
   handling, D1 reads, or thin API glue.
+- **Bindings and `waitUntil` come from `cloudflare:workers`**, re-exported by
+  `src/lib/server/bindings.ts` so specs can mock that module (`vi.mock` cannot
+  intercept `cloudflare:workers` itself). `event.platform` does not exist.
+- **Every env var the app reads through `$app/env` is declared in `src/env.ts`**,
+  secrets included, with the `optional` schema: one that rejects a missing value
+  fails `vite build`, and CI builds without the secrets.
+- **SvelteKit 3 with `@sveltejs/adapter-cloudflare` 9. Don't raise the adapter
+  to 10**: it replaces `wrangler.jsonc` with `cloudflare.config.ts`.
 - Heavier Python work (AI pipelines, scraping, long jobs) does NOT belong
   here — that's Modal or the mac mini (see the `infra` skill).
 - Bindings (D1, R2, KV, cron triggers) are declared in `wrangler.jsonc` —
-  that file IS the IaC. Access them via `platform.env` (typed in
-  `worker-configuration.d.ts`; regenerate with `bun run gen`).
+  that file IS the IaC. They are typed in
+  `worker-configuration.d.ts`; regenerate with `bun run gen`.
   - Resources wrangler references but doesn't create are provisioned by
     idempotent ensure-scripts that read the declaration straight from
     `wrangler.jsonc`: **`scripts/cf-r2.py`** creates any missing bucket named
@@ -444,7 +455,7 @@ options live in `vite.config.ts` inside the `sveltekit()` plugin.
     Alex to add a card first - ask him, and remind him to SET BILLING
     LIMITS then (they default OFF once a card exists). Autocapture is OFF
     deliberately - capture explicit named events via
-    `import { posthog } from '$lib/analytics'`; don't re-enable it.
+    `import { posthog } from '#lib/analytics.ts'`; don't re-enable it.
     Pageviews (incl. SPA navs) are tracked automatically. Dev runs are
     keyless by design - don't wire the key into `.env.tpl`.
 

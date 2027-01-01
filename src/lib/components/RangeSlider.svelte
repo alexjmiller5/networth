@@ -5,10 +5,10 @@
 	// Restyled from that app's palette to this one's theme tokens.
 	import { onMount, onDestroy } from 'svelte';
 	import { parseDate, type DateValue } from '@internationalized/date';
-	import { Calendar } from '$lib/components/ui/calendar';
-	import * as Popover from '$lib/components/ui/popover';
+	import { Calendar } from '#lib/components/ui/calendar/index.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
 	import IconCalendarWeek from '@tabler/icons-svelte/icons/calendar-week';
-	import { addDays } from '$lib/finance/presets';
+	import { addDays } from '#lib/finance/presets.ts';
 
 	interface Props {
 		min: string;

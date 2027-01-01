@@ -1,9 +1,10 @@
-import { json, error } from '@sveltejs/kit';
+import { env } from '#lib/server/bindings.ts';
+import { error } from '@sveltejs/kit';
 import type { RequestHandler } from './$types';
-import { estateSource, readEstate } from '$lib/server/estate';
-import { LEGACY, loadRewards } from '$lib/server/rewards';
-import { assembleRewards } from '$lib/finance/rewards';
-import type { Estate } from '$lib/finance/assemble';
+import { estateSource, readEstate } from '#lib/server/estate.ts';
+import { LEGACY, loadRewards } from '#lib/server/rewards.ts';
+import { assembleRewards } from '#lib/finance/rewards.ts';
+import type { Estate } from '#lib/finance/assemble.ts';
 import { GET as financeGET } from '../finance/+server';
 export const GET: RequestHandler = async (event) => {
 	const source = estateSource(event);
@@ -11,10 +12,10 @@ export const GET: RequestHandler = async (event) => {
 	const headers = { 'cache-control': 'private, no-store' };
 	const today = new Date().toISOString().slice(0, 10);
 	try {
-		return json(
+		return Response.json(
 			await loadRewards({
 				source,
-				db: event.platform?.env.MARKERS_DB,
+				db: env.MARKERS_DB,
 				today,
 				estate: async () => (await financeGET(event)).json() as Promise<Estate>
 			}),
@@ -27,7 +28,7 @@ export const GET: RequestHandler = async (event) => {
 			const { rows } = await readEstate(source, ['points_balances'], {
 				columns: { points_balances: LEGACY }
 			});
-			return json(
+			return Response.json(
 				{
 					...assembleRewards([], [], [], rows.points_balances, { complete: false, today }),
 					typedUnavailable: true,

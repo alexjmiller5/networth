@@ -1,10 +1,10 @@
 // Networth's own daily price cache (PRICES_DB). Mappings are owner-entered data;
 // closes are raw provider facts. Refresh backfills a new series once, then fetches
 // a short overlapping window so late corrections land and missed days self-heal.
-import { fetchPriceHistory } from '$lib/finance/prices.server';
-import { addDays } from '$lib/finance/presets';
-import { assetClass } from '$lib/finance/series';
-import type { Estate, HubRow } from '$lib/finance/assemble';
+import { fetchPriceHistory } from '#lib/finance/prices.server.ts';
+import { addDays } from '#lib/finance/presets.ts';
+import { assetClass } from '#lib/finance/series.ts';
+import type { Estate, HubRow } from '#lib/finance/assemble.ts';
 import {
 	MAX_PRICE_AGE_DAYS,
 	valueAccounts,
@@ -12,7 +12,7 @@ import {
 	type ObservedUnits,
 	type PriceBook,
 	type PriceMapping
-} from '$lib/finance/valuation';
+} from '#lib/finance/valuation.ts';
 
 export interface PriceKeys {
 	tiingo?: string;

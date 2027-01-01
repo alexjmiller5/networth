@@ -9,31 +9,31 @@
 		UNASSIGNED_TRIP,
 		UNAVAILABLE_TRIP,
 		type TripData
-	} from '$lib/finance/trips';
+	} from '#lib/finance/trips.ts';
 	import IconPencil from '@tabler/icons-svelte/icons/pencil';
 	import IconTrash from '@tabler/icons-svelte/icons/trash';
 	import IconFlag from '@tabler/icons-svelte/icons/flag';
-	import MarkersDialog from '$lib/components/MarkersDialog.svelte';
-	import TransactionFilter from '$lib/components/TransactionFilter.svelte';
-	import { visibleMarkers, type Marker, type MarkerInput } from '$lib/finance/markers';
-	import { formatMoney, formatCoverage, valuationLabel } from '$lib/finance/display';
+	import MarkersDialog from '#lib/components/MarkersDialog.svelte';
+	import TransactionFilter from '#lib/components/TransactionFilter.svelte';
+	import { visibleMarkers, type Marker, type MarkerInput } from '#lib/finance/markers.ts';
+	import { formatMoney, formatCoverage, valuationLabel } from '#lib/finance/display.ts';
 	import IconEye from '@tabler/icons-svelte/icons/eye';
 	import IconEyeOff from '@tabler/icons-svelte/icons/eye-off';
 
-	import { readDashboard } from '$lib/offline';
-	import Seo from '$lib/components/seo.svelte';
-	import BalanceChart from '$lib/components/BalanceChart.svelte';
-	import RewardChart from '$lib/components/RewardChart.svelte';
-	import type { Rewards } from '$lib/finance/rewards';
-	import type { CashRewardEntry } from '$lib/finance/cash-rewards';
-	import type { PurchaseCashback } from '$lib/finance/cashback';
+	import { readDashboard } from '#lib/offline.ts';
+	import Seo from '#lib/components/seo.svelte';
+	import BalanceChart from '#lib/components/BalanceChart.svelte';
+	import RewardChart from '#lib/components/RewardChart.svelte';
+	import type { Rewards } from '#lib/finance/rewards.ts';
+	import type { CashRewardEntry } from '#lib/finance/cash-rewards.ts';
+	import type { PurchaseCashback } from '#lib/finance/cashback.ts';
 	import IconCashBanknote from '@tabler/icons-svelte/icons/cash-banknote';
-	import RangeSlider from '$lib/components/RangeSlider.svelte';
-	import * as Select from '$lib/components/ui/select';
-	import * as Popover from '$lib/components/ui/popover';
-	import * as DropdownMenu from '$lib/components/ui/dropdown-menu';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
+	import RangeSlider from '#lib/components/RangeSlider.svelte';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import * as DropdownMenu from '#lib/components/ui/dropdown-menu/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
 	import IconCalendarWeek from '@tabler/icons-svelte/icons/calendar-week';
 	import IconCalendarStats from '@tabler/icons-svelte/icons/calendar-stats';
 	import IconStack2 from '@tabler/icons-svelte/icons/stack-2';
@@ -58,14 +58,14 @@
 	import IconChartPie from '@tabler/icons-svelte/icons/chart-pie';
 	import IconGift from '@tabler/icons-svelte/icons/gift';
 	import IconLockDollar from '@tabler/icons-svelte/icons/lock-dollar';
-	import { ownerOf } from '$lib/finance/categoryTree';
+	import { ownerOf } from '#lib/finance/categoryTree.ts';
 	import {
 		PRESET_LABELS,
 		clampRange,
 		getPresetRange,
 		isDate,
 		type PresetLabel
-	} from '$lib/finance/presets';
+	} from '#lib/finance/presets.ts';
 	import {
 		ACCOUNT_STATUSES,
 		accountLabel,
@@ -87,21 +87,21 @@
 		totalLabels,
 		STORAGE_KEY,
 		type Controls
-	} from '$lib/finance/controls';
+	} from '#lib/finance/controls.ts';
 	import {
 		accountGroup,
 		BALANCE_TYPE_LABELS,
 		type BalanceType,
 		type Bucket
-	} from '$lib/finance/series';
-	import type { Account, AssetClass, GroupBy, AccountCoverage } from '$lib/finance/types';
-	import type { Estate } from '$lib/finance/assemble';
+	} from '#lib/finance/series.ts';
+	import type { Account, AssetClass, GroupBy, AccountCoverage } from '#lib/finance/types.ts';
+	import type { Estate } from '#lib/finance/assemble.ts';
 	import {
 		readSavedViews,
 		clearImportedViews,
 		importId,
 		type SharedView
-	} from '$lib/finance/saved-views';
+	} from '#lib/finance/saved-views.ts';
 	type RewardData = Rewards & {
 		typedUnavailable: boolean;
 		purchaseCashback?: PurchaseCashback[] | null;
@@ -664,8 +664,9 @@
 			class="min-h-9"
 			aria-pressed={controls.showCashback}
 			onclick={() => (controls.showCashback = !controls.showCashback)}
-			><IconCashBanknote size={16} />Cashback</Button
 		>
+			<IconCashBanknote size={16} />Cashback
+		</Button>
 
 		<Select.Root
 			type="single"
@@ -740,8 +741,9 @@
 					<DropdownMenu.Separator />
 					<DropdownMenu.Item
 						onclick={() => (controls.hidden = { ...controls.hidden, [groupBy]: [] })}
-						>Show all</DropdownMenu.Item
 					>
+						Show all
+					</DropdownMenu.Item>
 				{/if}
 			</DropdownMenu.Content>
 		</DropdownMenu.Root>
@@ -763,8 +765,9 @@
 						class="min-h-9"
 						aria-pressed={controls.showMarkers}
 						onclick={() => (controls.showMarkers = !controls.showMarkers)}
-						><IconFlag size={16} />Show markers</Button
 					>
+						<IconFlag size={16} />Show markers
+					</Button>
 					<Button
 						variant="outline"
 						class="min-h-9"
@@ -774,18 +777,21 @@
 							: markersLoaded
 								? 'Add or edit event markers'
 								: 'Loading markers'}
-						onclick={() => (markersOpen = true)}><IconFlag size={16} />Markers</Button
-					>{/if}
+						onclick={() => (markersOpen = true)}
+					>
+						<IconFlag size={16} />Markers
+					</Button>{/if}
 				<Button
 					variant="outline"
 					class="min-h-9"
 					aria-pressed={controls.excludeParentSupport}
 					title="Leave money from parents out of spending and income views; balances are unchanged"
 					onclick={() => (controls.excludeParentSupport = !controls.excludeParentSupport)}
-					><IconHeartHandshake size={16} />{controls.excludeParentSupport
-						? 'Include parent support'
-						: 'Exclude parent support'}</Button
 				>
+					<IconHeartHandshake size={16} />{controls.excludeParentSupport
+						? 'Include parent support'
+						: 'Exclude parent support'}
+				</Button>
 				<Button
 					variant="outline"
 					class="min-h-9"
@@ -804,10 +810,11 @@
 					onclick={refresh}
 					disabled={refreshBusy}
 					aria-busy={refreshBusy}
-					><IconRefresh size={16} class={refreshBusy ? 'animate-spin' : ''} />{refreshBusy
-						? 'Refreshing'
-						: 'Refresh'}</Button
 				>
+					<IconRefresh size={16} class={refreshBusy ? 'animate-spin' : ''} />{refreshBusy
+						? 'Refreshing'
+						: 'Refresh'}
+				</Button>
 			</div>
 		</div>
 		{#if refreshError}<p class="text-sm text-destructive" role="alert">{refreshError}</p>{/if}
@@ -847,9 +854,9 @@
 							{#each reviews as review (review.account_id)}
 								<li class="flex items-baseline justify-between gap-3 py-2">
 									<span class="min-w-0 wrap-anywhere">{review.name}</span>
-									<span class="shrink-0 text-xs text-muted-foreground"
-										>{review.asOf?.slice(0, 10) ?? 'No review date'}</span
-									>
+									<span class="shrink-0 text-xs text-muted-foreground">
+										{review.asOf?.slice(0, 10) ?? 'No review date'}
+									</span>
 								</li>
 							{/each}
 						</ul>
@@ -881,11 +888,11 @@
 		>
 			<Popover.Trigger>
 				{#snippet child({ props })}
-					<Button {...props} variant="outline" class="min-h-9"
-						><IconLayoutGrid size={16} class="text-muted-foreground" />{editing
+					<Button {...props} variant="outline" class="min-h-9">
+						<IconLayoutGrid size={16} class="text-muted-foreground" />{editing
 							? 'Save changes'
-							: 'Saved views'}<IconChevronDown size={16} class="text-muted-foreground" /></Button
-					>
+							: 'Saved views'}<IconChevronDown size={16} class="text-muted-foreground" />
+					</Button>
 				{/snippet}
 			</Popover.Trigger>
 			<Popover.Content align="start" class="w-80 max-w-[calc(100vw-2rem)] space-y-3">
@@ -898,15 +905,18 @@
 									class="min-w-0 flex-1 justify-start"
 									disabled={busy}
 									onclick={() => applyView(saved)}
-									><span class="truncate">{saved.name}</span></Button
 								>
+									<span class="truncate">{saved.name}</span>
+								</Button>
 								<Button
 									variant="ghost"
 									size="icon"
 									aria-label={'Edit view ' + saved.name}
 									disabled={busy}
-									onclick={() => applyView(saved, true)}><IconPencil size={16} /></Button
+									onclick={() => applyView(saved, true)}
 								>
+									<IconPencil size={16} />
+								</Button>
 								<Button
 									variant="ghost"
 									size="icon"
@@ -915,8 +925,10 @@
 									onclick={() => {
 										cancelEdit();
 										removing = saved;
-									}}><IconTrash size={16} /></Button
+									}}
 								>
+									<IconTrash size={16} />
+								</Button>
 							</li>
 						{/each}
 					</ul>
@@ -941,14 +953,17 @@
 							type="submit"
 							variant={removing ? 'destructive' : 'default'}
 							disabled={busy || !loaded || (!removing && !viewName.trim())}
-							>{removing ? 'Delete' : editing ? 'Save changes' : 'Save'}</Button
 						>
+							{removing ? 'Delete' : editing ? 'Save changes' : 'Save'}
+						</Button>
 						{#if editing || removing}<Button
 								variant="outline"
 								type="button"
 								disabled={busy}
-								onclick={cancelEdit}>Cancel</Button
-							>{/if}
+								onclick={cancelEdit}
+							>
+								Cancel
+							</Button>{/if}
 					</div>
 				</form>
 				{#if viewError}<p role="alert" class="text-xs text-destructive">{viewError}</p>{/if}
@@ -1089,9 +1104,9 @@
 				<Select.Content>
 					{#each VIEWS as v (v.value)}
 						{#if v.value === 'overview'}<Select.Separator />{/if}
-						<Select.Item value={v.value} label={v.label}
-							><v.icon size={16} class="text-muted-foreground" />{v.label}</Select.Item
-						>
+						<Select.Item value={v.value} label={v.label}>
+							<v.icon size={16} class="text-muted-foreground" />{v.label}
+						</Select.Item>
 					{/each}
 				</Select.Content>
 			</Select.Root>
@@ -1137,8 +1152,9 @@
 					? 'Show only taxable income and taxes in flow views. Choose Yearly for the tax rate.'
 					: 'Apply a saved view that defines taxable income and tax categories'}
 				onclick={() => (controls.taxOnly = !controls.taxOnly)}
-				><IconReceiptTax size={16} />Taxes only</Button
 			>
+				<IconReceiptTax size={16} />Taxes only
+			</Button>
 
 			<Button
 				variant={controls.showAverage ? 'default' : 'outline'}
@@ -1147,8 +1163,9 @@
 				aria-pressed={controls.showAverage}
 				title="Trailing 14 calendar days of visible series. Flows scale to the selected days in each bucket; running totals retain this range's baseline. Unavailable observations remain gaps."
 				onclick={() => (controls.showAverage = !controls.showAverage)}
-				><IconChartLine size={16} />14-day average</Button
 			>
+				<IconChartLine size={16} />14-day average
+			</Button>
 		{/if}
 	</div>
 
@@ -1234,13 +1251,13 @@
 									size={16}
 									class="shrink-0"
 								/>{/if}
-							<span class="break-words font-medium"
-								>{labelFor(
+							<span class="break-words font-medium">
+								{labelFor(
 									row.key,
 									view.isFlow ? viewState.dateStart : viewState.dateEnd,
 									viewState.dateEnd
-								)}</span
-							>
+								)}
+							</span>
 						</div>
 						<div class="text-lg font-semibold tabular-nums">
 							{row.value === null
@@ -1361,20 +1378,20 @@
 				</p>{/if}
 			{#if view.staleTripAssignments.length}
 				<details class="rounded-lg border p-3">
-					<summary class="cursor-pointer text-sm font-medium"
-						>Review {view.staleTripAssignments.length} stale trip decisions</summary
-					>
+					<summary class="cursor-pointer text-sm font-medium">
+						Review {view.staleTripAssignments.length} stale trip decisions
+					</summary>
 					<p class="mt-2 text-xs text-muted-foreground">
 						These references no longer match an eligible owned expense. They do not change totals.
 					</p>
 					<ul class="mt-2 space-y-1 break-all text-xs text-muted-foreground">
 						{#each view.staleTripAssignments as assignment (assignment.id)}
 							<li>
-								<code
-									>{assignment.piece_kind === 'share'
+								<code>
+									{assignment.piece_kind === 'share'
 										? 'share:' + assignment.share_id
-										: 'txn:' + assignment.txn_source + ':' + assignment.txn_source_id}</code
-								>
+										: 'txn:' + assignment.txn_source + ':' + assignment.txn_source_id}
+								</code>
 							</li>
 						{/each}
 					</ul>
@@ -1399,8 +1416,10 @@
 						void loadMarkers().catch(() => {
 							markersError = 'Markers are unavailable. Try again later.';
 						});
-					}}>Retry markers</button
+					}}
 				>
+					Retry markers
+				</button>
 			</p>{/if}
 	{/if}
 </main>

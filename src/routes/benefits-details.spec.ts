@@ -1,5 +1,5 @@
 import { render } from 'svelte/server';
-import BenefitDetails from '$lib/components/BenefitDetails.svelte';
+import BenefitDetails from '#lib/components/BenefitDetails.svelte';
 import { expect, it } from 'vitest';
 
 it.each([

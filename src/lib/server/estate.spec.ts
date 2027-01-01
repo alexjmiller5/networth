@@ -2,6 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { estateSource, readEstate, type EstateSource } from './estate';
 import { at, fakeHub } from './fake-hub';
 import { sqliteD1 } from './sqlite-d1';
+import { bind } from '#lib/server/__mocks__/bindings.ts';
+
+vi.mock('#lib/server/bindings.ts');
 
 const cache = () => sqliteD1('migrations-estate-cache/0001_estate_cache.sql').db;
 const source = (hub: ReturnType<typeof fakeHub>, db?: D1Database): EstateSource => ({
@@ -285,12 +288,10 @@ describe('estate reads', () => {
 	it('takes the hub and only this server token from configuration', () => {
 		const fetch = globalThis.fetch;
 		const env = { SOMA_HUB_URL: 'https://hub.example/', SOMA_HUB_TOKEN: 'synthetic-token' };
-		expect(estateSource({ fetch, platform: { env } as never })).toMatchObject({
+		expect(estateSource({ fetch, ...bind(env) })).toMatchObject({
 			hub: 'https://hub.example',
 			token: 'synthetic-token'
 		});
-		expect(
-			estateSource({ fetch, platform: { env: { ...env, SOMA_HUB_TOKEN: '' } } as never })
-		).toBeNull();
+		expect(estateSource({ fetch, ...bind({ ...env, SOMA_HUB_TOKEN: '' }) })).toBeNull();
 	});
 });

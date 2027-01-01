@@ -1,16 +1,16 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
-	import { Button } from '$lib/components/ui/button';
+	import { Button } from '#lib/components/ui/button/index.ts';
 	import IconEye from '@tabler/icons-svelte/icons/eye';
 	import IconEyeOff from '@tabler/icons-svelte/icons/eye-off';
 	import IconRefresh from '@tabler/icons-svelte/icons/refresh';
-	import { loadBenefits, type BenefitDetailsData } from '$lib/finance/benefits-data';
+	import { loadBenefits, type BenefitDetailsData } from '#lib/finance/benefits-data.ts';
 	import {
 		BENEFIT_METRICS,
 		benefitMoney,
 		type BenefitObservation,
 		type BenefitPlan
-	} from '$lib/finance/benefits';
+	} from '#lib/finance/benefits.ts';
 	const kindLabels = {
 		fsa: 'Flexible spending',
 		retiree_health: 'Conditional retiree health',
@@ -88,12 +88,13 @@
 				aria-label="Reload benefits"
 				disabled={refreshing}
 				onclick={refresh}
-				><IconRefresh size={16} class={refreshing ? 'animate-spin' : ''} />{refreshing
+			>
+				<IconRefresh size={16} class={refreshing ? 'animate-spin' : ''} />{refreshing
 					? data
 						? 'Reloading'
 						: 'Loading'
-					: 'Reload'}</Button
-			>
+					: 'Reload'}
+			</Button>
 		</div>
 	</header>
 	{#if data?.savedAt}<p role="status" class="text-sm text-muted-foreground">
@@ -131,9 +132,9 @@
 								· Plan {plan.native_plan_id}{/if}
 						</p>
 					</div>
-					<span class="rounded-full bg-muted px-2.5 py-1 text-xs capitalize text-muted-foreground"
-						>{plan.status}</span
-					>
+					<span class="rounded-full bg-muted px-2.5 py-1 text-xs capitalize text-muted-foreground">
+						{plan.status}
+					</span>
 				</header>
 				{#if !plan.years.length}<p class="p-4 text-sm text-muted-foreground sm:p-6">
 						No observations recorded for this plan.
@@ -148,9 +149,9 @@
 						</h3>
 						{@render observationView(group.observations[0])}
 						{#if group.observations.length > 1}<details class="mt-5 border-t pt-3">
-								<summary class="min-h-9 cursor-pointer text-sm font-medium text-muted-foreground"
-									>Other observations ({group.observations.length - 1})</summary
-								>
+								<summary class="min-h-9 cursor-pointer text-sm font-medium text-muted-foreground">
+									Other observations ({group.observations.length - 1})
+								</summary>
 								<div class="mt-3 flex flex-col gap-5">
 									{#each group.observations.slice(1) as observation (observation.id)}<div
 											class="rounded-lg border p-3 sm:p-4"

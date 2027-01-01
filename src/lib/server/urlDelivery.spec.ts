@@ -1,3 +1,5 @@
+// The Cloudflare adapter replaces `process.env` with {} in server code, specs included.
+import { env as processEnv } from 'node:process';
 import config from '../../../wrangler.jsonc?raw';
 import { expect, it } from 'vitest';
 import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
@@ -21,8 +23,8 @@ it('delivers the configured public URL as a variable and keeps runtime credentia
 		const receipt = join(dir, 'receipt');
 		const result = spawnSync('bash', ['scripts/sync-secrets.sh', '--deploy'], {
 			env: {
-				...process.env,
-				PATH: dir + ':' + process.env.PATH,
+				...processEnv,
+				PATH: dir + ':' + processEnv.PATH,
 				SOMA_HUB_URL: 'https://hub.test',
 				SOMA_HUB_TOKEN: 'test-token',
 				SOMA_MARKER_HUB_TOKEN: 'test-marker-token',

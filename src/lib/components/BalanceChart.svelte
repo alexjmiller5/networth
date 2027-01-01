@@ -1,22 +1,22 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import * as MarkerTooltip from '$lib/components/ui/tooltip';
+	import * as MarkerTooltip from '#lib/components/ui/tooltip/index.ts';
 	import {
 		markerBuckets,
 		markerText,
 		markerLabelBounds,
 		assignLane,
 		type Marker
-	} from '$lib/finance/markers';
-	import { cashbackShare, type CashbackBars } from '$lib/finance/cashback';
-	import { formatMoney, formatMoneyTick } from '$lib/finance/display';
+	} from '#lib/finance/markers.ts';
+	import { cashbackShare, type CashbackBars } from '#lib/finance/cashback.ts';
+	import { formatMoney, formatMoneyTick } from '#lib/finance/display.ts';
 	import IconHelp from '@tabler/icons-svelte/icons/help';
 	import {
 		colorForSlot,
 		needsNet,
 		tooltipTotal,
 		rollingAverageDataset
-	} from '$lib/finance/chartStyle';
+	} from '#lib/finance/chartStyle.ts';
 	import {
 		Chart,
 		LineController,
@@ -41,7 +41,7 @@
 		percentShares,
 		type StackedSeries,
 		type Bucket
-	} from '$lib/finance/series';
+	} from '#lib/finance/series.ts';
 
 	Chart.register(
 		LineController,
@@ -659,9 +659,9 @@
 						size={16}
 						color={color(key)}
 					/>{/if}
-				<span class:line-through={hidden.includes(key)} class="break-words text-left"
-					>{labelFor(key)}</span
-				>
+				<span class:line-through={hidden.includes(key)} class="break-words text-left">
+					{labelFor(key)}
+				</span>
 			</button>
 		</span>
 	{/each}

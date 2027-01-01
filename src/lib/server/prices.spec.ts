@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { sqliteD1 } from './sqlite-d1';
 import { readMappings, readPrices, refreshPrices, valueEstate } from './prices';
-import type { Estate } from '$lib/finance/assemble';
+import type { Estate } from '#lib/finance/assemble.ts';
 
 const now = () => new Date('2026-01-09T23:00:00.000Z');
 const tiingoRow = (date: string, close: number, splitFactor = 1) => ({

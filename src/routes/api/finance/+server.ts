@@ -1,13 +1,14 @@
+import { env } from '#lib/server/bindings.ts';
 // The one data door: read the finance tables from the soma hub with a
 // read-only token and hand the browser the assembled estate. Cloudflare
 // Access in front of the site is the auth; the hub token never leaves the
 // Worker. SOMA_HUB_URL is a var (wrangler.jsonc), SOMA_HUB_TOKEN a secret.
-import { json, error } from '@sveltejs/kit';
+import { error } from '@sveltejs/kit';
 import type { RequestHandler } from '@sveltejs/kit';
-import { assemble, type HubRow } from '$lib/finance/assemble';
-import { categoryIconUrl } from '$lib/server/categoryIcons';
-import { estateSource, readEstate, readFinanceViews } from '$lib/server/estate';
-import { valueEstate } from '$lib/server/prices';
+import { assemble, type HubRow } from '#lib/finance/assemble.ts';
+import { categoryIconUrl } from '#lib/server/categoryIcons.ts';
+import { estateSource, readEstate, readFinanceViews } from '#lib/server/estate.ts';
+import { valueEstate } from '#lib/server/prices.ts';
 
 const TABLES = [
 	'accounts',
@@ -39,14 +40,12 @@ function ledgers(rows: Record<string, HubRow[]>) {
 	return sources.map((s) => `txns_${s}`);
 }
 
-export async function GET({ platform, fetch }: Parameters<RequestHandler>[0]) {
-	const source = estateSource({ platform, fetch });
+export async function GET({ fetch }: Parameters<RequestHandler>[0]) {
+	const source = estateSource({ fetch });
 	if (!source) throw error(503, 'Finance data is not configured yet.');
-	const prices = platform?.env?.PRICES_DB;
+	const prices = env.PRICES_DB;
 	try {
-		const projected =
-			(platform?.env as { SOMA_FINANCE_READER?: string } | undefined)?.SOMA_FINANCE_READER ===
-			'views';
+		const projected = (env as { SOMA_FINANCE_READER?: string }).SOMA_FINANCE_READER === 'views';
 		const base = projected
 			? TABLES.filter(
 					(t) =>
@@ -117,7 +116,7 @@ export async function GET({ platform, fetch }: Parameters<RequestHandler>[0]) {
 					type: cause instanceof Error ? cause.name : 'Unknown'
 				});
 			}
-		return json(
+		return Response.json(
 			{
 				...estate,
 				...valued,

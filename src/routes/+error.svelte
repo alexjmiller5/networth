@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import Seo from '$lib/components/seo.svelte';
+	import Seo from '#lib/components/seo.svelte';
 </script>
 
 <Seo
@@ -24,6 +24,7 @@
 		href={page.status === 404 ? '/' : '/?online=1'}
 		data-sveltekit-reload
 		class="text-primary text-sm underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4"
-		>{page.status === 404 ? 'Back to dashboard' : 'Try again'}</a
 	>
+		{page.status === 404 ? 'Back to dashboard' : 'Try again'}
+	</a>
 </main>

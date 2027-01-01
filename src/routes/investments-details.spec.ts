@@ -1,8 +1,8 @@
 import { render } from 'svelte/server';
 import { afterEach, expect, it, vi } from 'vitest';
-import InvestmentDetails from '$lib/components/InvestmentDetails.svelte';
-import { loadInvestments, type InvestmentDetailsData } from '$lib/finance/investments-data';
-import type { InvestmentObservation } from '$lib/finance/investments';
+import InvestmentDetails from '#lib/components/InvestmentDetails.svelte';
+import { loadInvestments, type InvestmentDetailsData } from '#lib/finance/investments-data.ts';
+import type { InvestmentObservation } from '#lib/finance/investments.ts';
 const current: InvestmentObservation = {
 	id: 'correction',
 	instrument_id: 'synthetic-instrument',

@@ -1,7 +1,7 @@
 import { error } from '@sveltejs/kit';
-import { readDashboard } from '$lib/offline';
+import { readDashboard } from '#lib/offline.ts';
 import type { PageLoad } from './$types';
-import type { Estate } from '$lib/finance/assemble';
+import type { Estate } from '#lib/finance/assemble.ts';
 
 // Client-only page (layout sets ssr=false): the estate comes from the
 // Worker's /api/finance, which is the only thing that talks to the hub.

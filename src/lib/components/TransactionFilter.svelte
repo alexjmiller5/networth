@@ -1,14 +1,14 @@
 <script lang="ts">
-	import * as Popover from '$lib/components/ui/popover';
-	import * as Select from '$lib/components/ui/select';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
+	import * as Popover from '#lib/components/ui/popover/index.ts';
+	import * as Select from '#lib/components/ui/select/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
 	import IconFilter from '@tabler/icons-svelte/icons/filter';
 	import {
 		TRANSACTION_FIELDS,
 		FILTER_OPERATORS,
 		type TransactionFilter
-	} from '$lib/finance/transactionFilter';
+	} from '#lib/finance/transactionFilter.ts';
 	let {
 		filter = $bindable(),
 		disabled = false
@@ -55,9 +55,9 @@
 				};
 			}}
 		>
-			<Select.Trigger aria-label="Transaction field"
-				>{TRANSACTION_FIELDS[filter.field]}</Select.Trigger
-			>
+			<Select.Trigger aria-label="Transaction field">
+				{TRANSACTION_FIELDS[filter.field]}
+			</Select.Trigger>
 			<Select.Content>
 				{#each Object.entries(TRANSACTION_FIELDS) as [field, label] (field)}
 					<Select.Item value={field} {label} />
@@ -71,9 +71,9 @@
 				filter = { ...filter, operator: operator as TransactionFilter['operator'] };
 			}}
 		>
-			<Select.Trigger aria-label="Filter comparison"
-				>{FILTER_OPERATORS[filter.operator]}</Select.Trigger
-			>
+			<Select.Trigger aria-label="Filter comparison">
+				{FILTER_OPERATORS[filter.operator]}
+			</Select.Trigger>
 			<Select.Content>
 				{#each Object.entries(FILTER_OPERATORS) as [operator, label] (operator)}
 					{#if numeric || !['min', 'max'].includes(operator)}<Select.Item
@@ -102,7 +102,9 @@
 			size="sm"
 			onclick={() => {
 				filter = { field: 'name', operator: 'contains', value: '' };
-			}}>Clear filter</Button
+			}}
 		>
+			Clear filter
+		</Button>
 	</Popover.Content>
 </Popover.Root>

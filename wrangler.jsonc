@@ -9,7 +9,7 @@
 	"main": "worker.js",
 	"assets": {
 		"binding": "ASSETS",
-		"directory": ".svelte-kit/cloudflare"
+		"directory": ".svelte-kit/cloudflare/client"
 	},
 	"workers_dev": true,
 	"preview_urls": false,

@@ -1,5 +1,8 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { DELETE, GET, POST, PUT } from './+server';
+import { bind, env } from '#lib/server/__mocks__/bindings.ts';
+
+vi.mock('#lib/server/bindings.ts');
 
 const original = {
 	id: 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',
@@ -13,17 +16,15 @@ const later = { updated_at: '2030-01-16T00:00:00.000Z', hub_at: '2030-01-16T00:0
 const revisionString = `${revision.updated_at}/${revision.hub_at}`;
 const event = (method: string, body?: unknown) =>
 	({
-		platform: {
-			env: {
-				SOMA_HUB_URL: 'https://soma.example',
-				SOMA_MARKER_HUB_TOKEN: 'fixture-marker-token',
-				SOMA_HUB_TOKEN: 'fixture-read-token',
-				SOMA_MARKER_BACKEND: 'soma',
-				MARKERS_DB: {
-					prepare: () => ({ first: async () => ({ id: original.id, expiresAt: null }) })
-				}
+		...bind({
+			SOMA_HUB_URL: 'https://soma.example',
+			SOMA_MARKER_HUB_TOKEN: 'fixture-marker-token',
+			SOMA_HUB_TOKEN: 'fixture-read-token',
+			SOMA_MARKER_BACKEND: 'soma',
+			MARKERS_DB: {
+				prepare: () => ({ first: async () => ({ id: original.id, expiresAt: null }) })
 			}
-		},
+		}),
 		url: new URL('https://dashboard.example/api/markers'),
 		request: new Request('https://dashboard.example/api/markers', {
 			method,
@@ -144,7 +145,7 @@ it('fails closed before reaching Soma when the D1 fence has not been sealed', as
 		throw new Error('Soma must remain unavailable');
 	});
 	const mutation = event('POST', original);
-	mutation.platform!.env.MARKERS_DB = {
+	env.MARKERS_DB = {
 		prepare: () => ({ first: async () => ({ id: original.id, expiresAt: 3000000000 }) })
 	} as unknown as D1Database;
 	expect((await POST(mutation)).status).toBe(503);

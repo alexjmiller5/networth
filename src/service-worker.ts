@@ -1,9 +1,10 @@
 /// <reference lib="webworker" />
-import { build, files, version } from '$service-worker';
+import { version } from '$app/env';
+import { assets as files, immutable } from '$app/manifest';
 
 const worker = self as unknown as ServiceWorkerGlobalScope;
 const name = `dashboard-shell-${version}`;
-const assets = new Set([...build, ...files]);
+const assets = new Set([...immutable, ...files].map(({ path }) => `/${path}`));
 
 worker.addEventListener('install', (event) => {
 	event.waitUntil(

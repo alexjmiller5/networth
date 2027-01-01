@@ -1,11 +1,15 @@
 import { readEstate, type EstateSource, type HubRow } from './estate';
-import { assembleRewards, type RewardOptions, type Rewards } from '$lib/finance/rewards';
-import { selectRewardEventHeads } from '$lib/finance/reward-history';
-import { spendKind } from '$lib/finance/reward-periods';
-import { cashRewardRate, datedCashRewards, type CashRewardEntry } from '$lib/finance/cash-rewards';
-import type { PurchaseCashback } from '$lib/finance/cashback';
-import type { Estate } from '$lib/finance/assemble';
-import type { Txn } from '$lib/finance/types';
+import { assembleRewards, type RewardOptions, type Rewards } from '#lib/finance/rewards.ts';
+import { selectRewardEventHeads } from '#lib/finance/reward-history.ts';
+import { spendKind } from '#lib/finance/reward-periods.ts';
+import {
+	cashRewardRate,
+	datedCashRewards,
+	type CashRewardEntry
+} from '#lib/finance/cash-rewards.ts';
+import type { PurchaseCashback } from '#lib/finance/cashback.ts';
+import type { Estate } from '#lib/finance/assemble.ts';
+import type { Txn } from '#lib/finance/types.ts';
 
 export const LEGACY = ['id', 'program', 'points', 'scraped_at', 'deleted_at'];
 const TABLES = [

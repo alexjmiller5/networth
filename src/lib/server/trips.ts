@@ -1,6 +1,6 @@
 import type { EstateSource, HubRow } from './estate';
 import { readEstate } from './estate';
-import { tripRegistry, tripAssignments, type TripData } from '$lib/finance/trips';
+import { tripRegistry, tripAssignments, type TripData } from '#lib/finance/trips.ts';
 export async function readTrips(source: EstateSource): Promise<TripData> {
 	try {
 		const { rows } = await readEstate(source, ['trips', 'expense_trip_assignments'], {

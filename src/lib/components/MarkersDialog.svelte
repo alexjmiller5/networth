@@ -1,15 +1,15 @@
 <script lang="ts">
 	import { IconPencil, IconTrash, IconPlus } from '@tabler/icons-svelte';
-	import * as Dialog from '$lib/components/ui/dialog';
-	import { Button } from '$lib/components/ui/button';
-	import { Input } from '$lib/components/ui/input';
-	import { Label } from '$lib/components/ui/label';
+	import * as Dialog from '#lib/components/ui/dialog/index.ts';
+	import { Button } from '#lib/components/ui/button/index.ts';
+	import { Input } from '#lib/components/ui/input/index.ts';
+	import { Label } from '#lib/components/ui/label/index.ts';
 	import {
 		parseMarker,
 		MARKER_TITLE_MAX,
 		type Marker,
 		type MarkerInput
-	} from '$lib/finance/markers';
+	} from '#lib/finance/markers.ts';
 
 	interface Props {
 		open: boolean;
@@ -88,10 +88,10 @@
 	<Dialog.Content class="max-h-[90dvh] overflow-y-auto sm:max-w-lg" showCloseButton={!saving}>
 		<Dialog.Header>
 			<Dialog.Title>Event markers</Dialog.Title>
-			<Dialog.Description
-				>Annotate the chart with a point or date range. Dates use UTC calendar days. Leave End date
-				blank for a point. Changes are saved with this dashboard.</Dialog.Description
-			>
+			<Dialog.Description>
+				Annotate the chart with a point or date range. Dates use UTC calendar days. Leave End date
+				blank for a point. Changes are saved with this dashboard.
+			</Dialog.Description>
 		</Dialog.Header>
 		<form class="flex flex-col gap-3" onsubmit={save}>
 			<div class="flex flex-col gap-1">
@@ -130,16 +130,16 @@
 				/>
 			</div>
 			<div class="flex flex-wrap gap-2">
-				<Button type="submit" disabled={saving}
-					>{#if !editing}<IconPlus class="size-4" />{/if}{saving
+				<Button type="submit" disabled={saving}>
+					{#if !editing}<IconPlus class="size-4" />{/if}{saving
 						? 'Saving…'
 						: editing
 							? 'Save changes'
-							: 'Add marker'}</Button
-				>
-				<Button type="button" variant="outline" onclick={reset} disabled={saving}
-					>{editing ? 'Cancel edit' : 'New draft'}</Button
-				>
+							: 'Add marker'}
+				</Button>
+				<Button type="button" variant="outline" onclick={reset} disabled={saving}>
+					{editing ? 'Cancel edit' : 'New draft'}
+				</Button>
 			</div>
 		</form>
 		{#if error}<p role="alert" class="text-sm text-destructive">{error}</p>{/if}
@@ -149,8 +149,9 @@
 				<li class="flex items-center gap-2 py-2">
 					<div class="min-w-0 flex-1">
 						<p class="text-sm break-words">{marker.title}</p>
-						<time class="text-xs text-muted-foreground" datetime={marker.date}>{marker.date}</time
-						>{#if marker.end}
+						<time class="text-xs text-muted-foreground" datetime={marker.date}>
+							{marker.date}
+						</time>{#if marker.end}
 							to <time datetime={marker.end}>{marker.end}</time>{/if}
 					</div>
 					<Button
@@ -158,20 +159,24 @@
 						variant="ghost"
 						disabled={saving}
 						onclick={() => edit(marker)}
-						aria-label={`Edit ${marker.title}`}><IconPencil class="size-4" /></Button
+						aria-label={`Edit ${marker.title}`}
 					>
+						<IconPencil class="size-4" />
+					</Button>
 					<Button
 						size="icon-sm"
 						variant="ghost"
 						disabled={saving}
 						onclick={() => remove(marker)}
-						aria-label={`Delete ${marker.title}`}><IconTrash class="size-4" /></Button
+						aria-label={`Delete ${marker.title}`}
 					>
+						<IconTrash class="size-4" />
+					</Button>
 				</li>
 			{:else}<li class="py-2 text-sm text-muted-foreground">No markers yet.</li>{/each}
 		</ul>
-		<Dialog.Footer
-			><Button
+		<Dialog.Footer>
+			<Button
 				variant="outline"
 				disabled={saving}
 				onclick={async () => {
@@ -185,8 +190,10 @@
 					} finally {
 						saving = false;
 					}
-				}}>Reload saved markers</Button
-			><Button variant="outline" onclick={onClose} disabled={saving}>Done</Button></Dialog.Footer
-		>
+				}}
+			>
+				Reload saved markers
+			</Button><Button variant="outline" onclick={onClose} disabled={saving}>Done</Button>
+		</Dialog.Footer>
 	</Dialog.Content>
 </Dialog.Root>

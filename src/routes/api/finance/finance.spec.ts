@@ -1,13 +1,16 @@
 import { describe, expect, it, vi } from 'vitest';
 import { GET } from './+server';
-import type { Estate } from '$lib/finance/assemble';
-import { sqliteD1 } from '$lib/server/sqlite-d1';
-import { fakeHub } from '$lib/server/fake-hub';
-import { TXN_COLUMNS } from '$lib/server/estate';
+import type { Estate } from '#lib/finance/assemble.ts';
+import { sqliteD1 } from '#lib/server/sqlite-d1.ts';
+import { fakeHub } from '#lib/server/fake-hub.ts';
+import { TXN_COLUMNS } from '#lib/server/estate.ts';
+import { bind } from '#lib/server/__mocks__/bindings.ts';
+
+vi.mock('#lib/server/bindings.ts');
 
 const environment = { SOMA_HUB_URL: 'https://hub.example', SOMA_HUB_TOKEN: 'test-read-token' };
 const event = (fetch: typeof globalThis.fetch, env: object = environment) =>
-	({ fetch, platform: { env } }) as unknown as Parameters<typeof GET>[0];
+	({ fetch, ...bind(env) }) as unknown as Parameters<typeof GET>[0];
 
 describe('finance endpoint', () => {
 	it('requires the configured hub and token before making requests', async () => {
